@@ -116,9 +116,9 @@ const CITY_WINDOWS: Array<[number, number]> = [
 ];
 
 const STAGE_ARIA: Record<Language, string> = {
-  id: 'Ilustrasi karakter Philia',
-  en: 'Philia character illustration',
-  ja: 'フィリアのキャラクターイラスト',
+  id: 'Panggung karakter 3D, geser atau arahkan kursor untuk memiringkan',
+  en: '3D character stage, hover or drag to tilt',
+  ja: '3Dキャラクターステージ（ホバー・ドラッグで傾きます）',
 };
 
 const MASCOT_ALT: Record<Language, string> = {
@@ -126,6 +126,10 @@ const MASCOT_ALT: Record<Language, string> = {
   en: 'Philia Mascot',
   ja: 'フィリアのマスコット',
 };
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
 
 function usePrefersReducedMotion(): boolean {
   const [reduced, setReduced] = useState(
@@ -144,219 +148,86 @@ function usePrefersReducedMotion(): boolean {
   return reduced;
 }
 
-export interface LoginStage3DProps {
+interface LoginGreetingBubbleProps {
   lang: Language;
+  reducedMotion: boolean;
+  tabHidden: boolean;
 }
 
-const LoginStage3DInner: React.FC<LoginStage3DProps> = ({ lang }) => {
-  const baseUrl = import.meta.env.BASE_URL;
-  const reducedMotion = usePrefersReducedMotion();
+const LoginGreetingBubble = React.memo<LoginGreetingBubbleProps>(
+  ({ lang, reducedMotion, tabHidden }) => {
+    const [lineIndex, setLineIndex] = useState(0);
 
-  const stageRef = useRef<HTMLElement | null>(null);
-  const sceneryRef = useRef<HTMLDivElement | null>(null);
-  const charsRef = useRef<HTMLDivElement | null>(null);
-  const hudRef = useRef<HTMLDivElement | null>(null);
-  const girlImgRef = useRef<HTMLImageElement | null>(null);
-  const pcImgRef = useRef<HTMLImageElement | null>(null);
+    useEffect(() => {
+      if (reducedMotion || tabHidden) return;
+      const timer = window.setInterval(() => {
+        setLineIndex((n) => (n + 1) % GREETING_LINES.length);
+      }, 6000);
+      return () => window.clearInterval(timer);
+    }, [reducedMotion, tabHidden]);
 
-  const [lineIndex, setLineIndex] = useState(0);
-  const [tabHidden, setTabHidden] = useState(() =>
-    typeof document !== 'undefined' ? document.hidden : false
-  );
+    const currentLine = GREETING_LINES[lineIndex % GREETING_LINES.length];
 
-  const jumpSrc = `${baseUrl}login-assets/jump.webp`;
-  const jumpBlinkSrc = `${baseUrl}login-assets/jump-blink.webp`;
-  const peaceSrc = `${baseUrl}login-assets/peace.webp`;
-  const peaceBlinkSrc = `${baseUrl}login-assets/peace-blink.webp`;
-  const winkSrc = `${baseUrl}login-assets/wink.webp`;
+    return (
+      <div className="pl-hud" style={{ '--z': '80px' } as React.CSSProperties}>
+        <div className="pl-say">
+          <p key={`ja-${lineIndex}`} lang="ja" aria-label={currentLine.ja}>
+            {currentLine.ja}
+          </p>
+          <span key={`sub-${lineIndex}-${lang}`}>{currentLine.sub[lang]}</span>
+        </div>
+      </div>
+    );
+  }
+);
 
-  const petals = useMemo(
-    () =>
-      Array.from({ length: 8 }, (_, idx) => ({
-        id: idx,
-        left: `${(idx * 12.1 + 5.3) % 95}%`,
-        duration: `${7.5 + ((idx * 2.9) % 6)}s`,
-        delay: `-${(idx * 1.6) % 10}s`,
-        scale: (0.65 + ((idx * 0.23) % 0.65)).toFixed(2),
-      })),
-    []
-  );
+interface LoginStage3DSceneProps {
+  baseUrl: string;
+  mascotAlt: string;
+  reducedMotion: boolean;
+  girlOpenRef: React.RefObject<HTMLImageElement | null>;
+  girlBlinkRef: React.RefObject<HTMLImageElement | null>;
+  pcOpenRef: React.RefObject<HTMLImageElement | null>;
+  pcBlinkRef: React.RefObject<HTMLImageElement | null>;
+}
 
-  // Track tab visibility so timers & CSS animations pause cleanly when hidden
-  useEffect(() => {
-    const onVisibility = () => setTabHidden(document.hidden);
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, []);
+const LoginStage3DScene = React.memo<LoginStage3DSceneProps>(
+  ({
+    baseUrl,
+    mascotAlt,
+    reducedMotion,
+    girlOpenRef,
+    girlBlinkRef,
+    pcOpenRef,
+    pcBlinkRef,
+  }) => {
+    const jumpSrc = `${baseUrl}login-assets/jump.webp`;
+    const jumpBlinkSrc = `${baseUrl}login-assets/jump-blink.webp`;
+    const peaceSrc = `${baseUrl}login-assets/peace.webp`;
+    const peaceBlinkSrc = `${baseUrl}login-assets/peace-blink.webp`;
+    const winkSrc = `${baseUrl}login-assets/wink.webp`;
 
-  // Zero-re-render eye blink using direct img.src swap after async pre-decode
-  useEffect(() => {
-    if (reducedMotion || tabHidden) {
-      if (girlImgRef.current) girlImgRef.current.src = jumpSrc;
-      if (pcImgRef.current) pcImgRef.current.src = peaceSrc;
-      return;
-    }
+    const petals = useMemo(
+      () =>
+        Array.from({ length: 8 }, (_, idx) => ({
+          id: idx,
+          left: `${(idx * 12.1 + 5.3) % 95}%`,
+          duration: `${7.5 + ((idx * 2.9) % 6)}s`,
+          delay: `-${(idx * 1.6) % 10}s`,
+          scale: (0.65 + ((idx * 0.23) % 0.65)).toFixed(2),
+        })),
+      []
+    );
 
-    let cancelled = false;
-    const timers: number[] = [];
-
-    const preload = (src: string) => {
-      const img = new Image();
-      img.decoding = 'async';
-      img.src = src;
-      if (typeof img.decode === 'function') {
-        void img.decode().catch(() => {});
-      }
-      return img;
-    };
-    const p1 = preload(jumpBlinkSrc);
-    const p2 = preload(peaceBlinkSrc);
-
-    const scheduleBlink = (
-      imgRef: React.RefObject<HTMLImageElement | null>,
-      openSrc: string,
-      closedSrc: string,
-      initialDelayMs: number,
-      intervalMs: number
-    ) => {
-      const blinkOnce = () => {
-        if (cancelled) return;
-        if (!document.hidden && imgRef.current) {
-          imgRef.current.src = closedSrc;
-        }
-        const openId = window.setTimeout(() => {
-          if (cancelled) return;
-          if (imgRef.current) imgRef.current.src = openSrc;
-          const nextId = window.setTimeout(blinkOnce, intervalMs);
-          timers.push(nextId);
-        }, 150);
-        timers.push(openId);
-      };
-      timers.push(window.setTimeout(blinkOnce, initialDelayMs));
-    };
-
-    scheduleBlink(girlImgRef, jumpSrc, jumpBlinkSrc, 2600, 3800);
-    scheduleBlink(pcImgRef, peaceSrc, peaceBlinkSrc, 1400, 4400);
-
-    return () => {
-      cancelled = true;
-      void p1;
-      void p2;
-      for (const id of timers) window.clearTimeout(id);
-    };
-  }, [jumpSrc, jumpBlinkSrc, peaceSrc, peaceBlinkSrc, reducedMotion, tabHidden]);
-
-  // Lightweight desktop-mouse-only 2D GPU parallax (translate3d only, zero preserve-3d)
-  useEffect(() => {
-    const stage = stageRef.current;
-    const scenery = sceneryRef.current;
-    const chars = charsRef.current;
-    const hud = hudRef.current;
-    if (!stage || !scenery || !chars || !hud) return;
-
-    const isCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
-    if (reducedMotion || isCoarsePointer) {
-      scenery.style.transform = '';
-      chars.style.transform = '';
-      hud.style.transform = '';
-      return;
-    }
-
-    let rect = stage.getBoundingClientRect();
-    let gx = 0;
-    let gy = 0;
-    let cx = 0;
-    let cy = 0;
-    let rafId = 0;
-
-    const apply = () => {
-      scenery.style.transform = `translate3d(${(cx * -10).toFixed(2)}px, ${(cy * -8).toFixed(2)}px, 0)`;
-      chars.style.transform = `translate3d(${(cx * 6).toFixed(2)}px, ${(cy * 4).toFixed(2)}px, 0)`;
-      hud.style.transform = `translate3d(${(cx * 4).toFixed(2)}px, ${(cy * 3).toFixed(2)}px, 0)`;
-    };
-
-    const tick = () => {
-      rafId = 0;
-      if (document.hidden) return;
-      cx += (gx - cx) * 0.14;
-      cy += (gy - cy) * 0.14;
-      apply();
-      if (Math.abs(gx - cx) > 0.002 || Math.abs(gy - cy) > 0.002) {
-        rafId = requestAnimationFrame(tick);
-      } else {
-        cx = gx;
-        cy = gy;
-        apply();
-      }
-    };
-
-    const wake = () => {
-      if (rafId || document.hidden) return;
-      rafId = requestAnimationFrame(tick);
-    };
-
-    const updateRect = () => {
-      rect = stage.getBoundingClientRect();
-    };
-
-    const onPointerEnter = () => {
-      updateRect();
-    };
-
-    const onPointerMove = (e: PointerEvent) => {
-      if (e.pointerType !== 'mouse') return;
-      if (rect.width <= 0 || rect.height <= 0) return;
-      gx = Math.max(-1, Math.min(1, ((e.clientX - rect.left) / rect.width - 0.5) * 2));
-      gy = Math.max(-1, Math.min(1, ((e.clientY - rect.top) / rect.height - 0.5) * 2));
-      wake();
-    };
-
-    const onPointerLeave = () => {
-      gx = 0;
-      gy = 0;
-      wake();
-    };
-
-    window.addEventListener('resize', updateRect, { passive: true });
-    stage.addEventListener('pointerenter', onPointerEnter, { passive: true });
-    stage.addEventListener('pointermove', onPointerMove, { passive: true });
-    stage.addEventListener('pointerleave', onPointerLeave, { passive: true });
-
-    return () => {
-      if (rafId) cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', updateRect);
-      stage.removeEventListener('pointerenter', onPointerEnter);
-      stage.removeEventListener('pointermove', onPointerMove);
-      stage.removeEventListener('pointerleave', onPointerLeave);
-    };
-  }, [reducedMotion]);
-
-  // Calm greeting line cycle (bubble only, paused when hidden or reduced-motion)
-  useEffect(() => {
-    if (reducedMotion || tabHidden) return;
-    const timer = window.setInterval(() => {
-      setLineIndex((n) => (n + 1) % GREETING_LINES.length);
-    }, 6000);
-    return () => window.clearInterval(timer);
-  }, [reducedMotion, tabHidden]);
-
-  const currentLine = GREETING_LINES[lineIndex % GREETING_LINES.length];
-  const mascotAlt = MASCOT_ALT[lang];
-
-  return (
-    <aside
-      ref={stageRef}
-      className={`pl-stage${tabHidden ? ' is-paused' : ''}`}
-      aria-label={STAGE_ARIA[lang]}
-    >
-      <div className="pl-world">
-        {/* Single merged background SVG (cuts 4 GPU render passes down to 1) */}
-        <div ref={sceneryRef} className="pl-layer pl-sc">
-          <svg
-            viewBox="0 0 800 900"
-            preserveAspectRatio="xMidYMax slice"
-            aria-hidden="true"
-          >
+    return (
+      <>
+        {/* Layer 1: Sky & Stars — translateZ(0px) */}
+        <div
+          className="pl-layer pl-sc"
+          style={{ '--z': '0px' } as React.CSSProperties}
+          aria-hidden="true"
+        >
+          <svg viewBox="0 0 800 900" preserveAspectRatio="xMidYMax slice">
             {STATIC_STARS.map(([cx, cy, r], i) => (
               <circle key={`s-${i}`} cx={cx} cy={cy} r={r} fill="#fff" opacity="0.82" />
             ))}
@@ -371,8 +242,17 @@ const LoginStage3DInner: React.FC<LoginStage3DProps> = ({ lang }) => {
                 fill="#fff"
               />
             ))}
+          </svg>
+        </div>
+
+        {/* Layer 2: Moon, Mt. Fuji & City Silhouette — translateZ(15px) */}
+        <div
+          className="pl-layer pl-sc"
+          style={{ '--z': '15px' } as React.CSSProperties}
+          aria-hidden="true"
+        >
+          <svg viewBox="0 0 800 900" preserveAspectRatio="xMidYMax slice">
             <circle cx="400" cy="430" r="230" fill="#d8f1ff" />
-            {/* Mt. Fuji */}
             <path
               d="M-60 780 270 390Q300 360 330 370H470Q500 360 530 390L860 780L1100 1800H-300L-60 780Z"
               fill="#1e3a5f"
@@ -381,7 +261,6 @@ const LoginStage3DInner: React.FC<LoginStage3DProps> = ({ lang }) => {
               d="M270 390Q300 360 330 370H470Q500 360 530 390L590 460 540 445 505 485 455 440 400 490 350 440 300 480 265 445 215 455Z"
               fill="#fdf3f6"
             />
-            {/* City Silhouette */}
             <path
               d="M-1200 1800V740H0H60V700H130V760H200V720H250V780H330V750H420V790H500V730H570V765H640V695H710V745H800H2000V1800Z"
               fill="#0d1628"
@@ -389,9 +268,89 @@ const LoginStage3DInner: React.FC<LoginStage3DProps> = ({ lang }) => {
             {CITY_WINDOWS.map(([x, y], i) => (
               <rect key={i} x={x} y={y} width="8" height="10" fill="#7dd3fc" />
             ))}
-            {/* Torii Gate */}
+          </svg>
+        </div>
+
+        {/* Layer 3: Left & Right Ghost Mascots — translateZ(30px) */}
+        <div
+          className="pl-layer"
+          style={{ '--z': '30px' } as React.CSSProperties}
+          aria-hidden="true"
+        >
+          <img
+            className="pl-char pl-ghost pl-w"
+            src={winkSrc}
+            width={632}
+            height={900}
+            alt=""
+            draggable={false}
+            loading="eager"
+            decoding="sync"
+          />
+          <img
+            ref={pcOpenRef}
+            className="pl-char pl-ghost pl-pc"
+            src={peaceSrc}
+            width={508}
+            height={1100}
+            alt=""
+            draggable={false}
+            loading="eager"
+            decoding="sync"
+          />
+          <img
+            ref={pcBlinkRef}
+            className="pl-char pl-ghost pl-pc pl-char-blink"
+            src={peaceBlinkSrc}
+            width={508}
+            height={1100}
+            alt=""
+            draggable={false}
+            loading="eager"
+            decoding="sync"
+          />
+        </div>
+
+        {/* Layer 4: Main Hero Mascot — translateZ(50px) */}
+        <div
+          className="pl-layer"
+          style={{ '--z': '50px' } as React.CSSProperties}
+        >
+          <img
+            ref={girlOpenRef}
+            className="pl-char pl-girl"
+            src={jumpSrc}
+            width={796}
+            height={1200}
+            alt={mascotAlt}
+            draggable={false}
+            loading="eager"
+            decoding="sync"
+          />
+          <img
+            ref={girlBlinkRef}
+            className="pl-char pl-girl pl-char-blink"
+            src={jumpBlinkSrc}
+            width={796}
+            height={1200}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            loading="eager"
+            decoding="sync"
+          />
+        </div>
+
+        {/* Layer 5: Front Torii Gate — translateZ(65px) */}
+        <div
+          className="pl-layer pl-sc-torii"
+          style={{ '--z': '65px' } as React.CSSProperties}
+          aria-hidden="true"
+        >
+          <svg viewBox="0 0 800 900" preserveAspectRatio="xMidYMax slice">
             <g
               fill="#38bdf8"
+              opacity="0.92"
               transform="translate(400 900) scale(.68 .6) translate(-400 -900)"
             >
               <path d="M30 500Q400 540 770 500L780 540Q400 575 20 540Z" />
@@ -401,44 +360,12 @@ const LoginStage3DInner: React.FC<LoginStage3DProps> = ({ lang }) => {
           </svg>
         </div>
 
-        {/* Character Layer (single container for smooth translate3d parallax) */}
-        <div ref={charsRef} className="pl-layer">
-          <img
-            className="pl-char pl-ghost pl-w"
-            src={winkSrc}
-            width={632}
-            height={900}
-            alt=""
-            draggable={false}
-            loading="lazy"
-            decoding="async"
-          />
-          <img
-            ref={pcImgRef}
-            className="pl-char pl-ghost pl-pc"
-            src={peaceSrc}
-            width={508}
-            height={1100}
-            alt=""
-            draggable={false}
-            loading="lazy"
-            decoding="async"
-          />
-          <img
-            ref={girlImgRef}
-            className="pl-char pl-girl"
-            src={jumpSrc}
-            width={796}
-            height={1200}
-            alt={mascotAlt}
-            draggable={false}
-            loading="eager"
-            decoding="async"
-          />
-        </div>
-
-        {/* Lightweight Falling Petals (GPU translate3d only) */}
-        <div className="pl-layer pl-petals" aria-hidden="true">
+        {/* Layer 6: Lightweight Falling Petals — translateZ(72px) */}
+        <div
+          className="pl-layer pl-petals"
+          style={{ '--z': '72px' } as React.CSSProperties}
+          aria-hidden="true"
+        >
           {!reducedMotion &&
             petals.map((p) => (
               <b
@@ -454,16 +381,292 @@ const LoginStage3DInner: React.FC<LoginStage3DProps> = ({ lang }) => {
               />
             ))}
         </div>
-      </div>
+      </>
+    );
+  }
+);
 
-      {/* Greeting Bubble */}
-      <div ref={hudRef} className="pl-hud">
-        <div className="pl-say">
-          <p key={`ja-${lineIndex}`} lang="ja" aria-label={currentLine.ja}>
-            {currentLine.ja}
-          </p>
-          <span key={`sub-${lineIndex}-${lang}`}>{currentLine.sub[lang]}</span>
-        </div>
+export interface LoginStage3DProps {
+  lang: Language;
+}
+
+const LoginStage3DInner: React.FC<LoginStage3DProps> = ({ lang }) => {
+  const baseUrl = import.meta.env.BASE_URL;
+  const reducedMotion = usePrefersReducedMotion();
+
+  const stageRef = useRef<HTMLElement | null>(null);
+  const scene3DRef = useRef<HTMLDivElement | null>(null);
+  const girlOpenRef = useRef<HTMLImageElement | null>(null);
+  const girlBlinkRef = useRef<HTMLImageElement | null>(null);
+  const pcOpenRef = useRef<HTMLImageElement | null>(null);
+  const pcBlinkRef = useRef<HTMLImageElement | null>(null);
+
+  const [tabHidden, setTabHidden] = useState(() =>
+    typeof document !== 'undefined' ? document.hidden : false
+  );
+
+  // Track tab visibility so timers & animations pause cleanly when hidden
+  useEffect(() => {
+    const onVisibility = () => setTabHidden(document.hidden);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
+
+  // Pre-warm all 5 mascot images once so textures never evict/flicker on blink
+  useEffect(() => {
+    const files = [
+      'wink.webp',
+      'peace.webp',
+      'peace-blink.webp',
+      'jump.webp',
+      'jump-blink.webp',
+    ];
+    const imgs = files.map((file) => {
+      const img = new Image();
+      img.decoding = 'sync';
+      img.src = `${baseUrl}login-assets/${file}`;
+      if (typeof img.decode === 'function') {
+        void img.decode().catch(() => {});
+      }
+      return img;
+    });
+    return () => {
+      imgs.length = 0;
+    };
+  }, [baseUrl]);
+
+  // Zero-re-render, zero-src-swap eye blink (opacity toggle on pre-mounted siblings)
+  useEffect(() => {
+    const resetEyes = () => {
+      if (girlOpenRef.current) girlOpenRef.current.style.opacity = '1';
+      if (girlBlinkRef.current) girlBlinkRef.current.style.opacity = '0';
+      if (pcOpenRef.current) pcOpenRef.current.style.opacity = '0.6';
+      if (pcBlinkRef.current) pcBlinkRef.current.style.opacity = '0';
+    };
+
+    if (reducedMotion || tabHidden) {
+      resetEyes();
+      return;
+    }
+
+    let cancelled = false;
+    const timers: number[] = [];
+
+    const scheduleBlink = (
+      openRef: React.RefObject<HTMLImageElement | null>,
+      blinkRef: React.RefObject<HTMLImageElement | null>,
+      openOpacity: string,
+      initialDelayMs: number,
+      intervalMs: number
+    ) => {
+      const blinkOnce = () => {
+        if (cancelled) return;
+        if (!document.hidden && openRef.current && blinkRef.current) {
+          blinkRef.current.style.opacity = openOpacity;
+          openRef.current.style.opacity = '0';
+        }
+        const openId = window.setTimeout(() => {
+          if (cancelled) return;
+          if (openRef.current && blinkRef.current) {
+            openRef.current.style.opacity = openOpacity;
+            blinkRef.current.style.opacity = '0';
+          }
+          const nextId = window.setTimeout(blinkOnce, intervalMs);
+          timers.push(nextId);
+        }, 145);
+        timers.push(openId);
+      };
+      timers.push(window.setTimeout(blinkOnce, initialDelayMs));
+    };
+
+    scheduleBlink(girlOpenRef, girlBlinkRef, '1', 2600, 3900);
+    scheduleBlink(pcOpenRef, pcBlinkRef, '0.6', 1500, 4500);
+
+    return () => {
+      cancelled = true;
+      for (const id of timers) window.clearTimeout(id);
+      resetEyes();
+    };
+  }, [reducedMotion, tabHidden]);
+
+  // Smooth 60fps desktop 3D tilt & drag-to-rotate (zero setState, on-demand rAF)
+  useEffect(() => {
+    const stage = stageRef.current;
+    const scene = scene3DRef.current;
+    if (!stage || !scene) return;
+
+    const isCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
+    if (reducedMotion || isCoarsePointer) {
+      scene.style.transform = '';
+      return;
+    }
+
+    const isDesktop = () => window.innerWidth >= 1024;
+    let rect = stage.getBoundingClientRect();
+    let targetX = 0;
+    let targetY = 0;
+    let curX = 0;
+    let curY = 0;
+    let dragBaseX = 0;
+    let dragBaseY = 0;
+    let dragStartPx = 0;
+    let dragStartPy = 0;
+    let isDragging = false;
+    let activePointerId: number | null = null;
+    let rafId = 0;
+
+    const apply = () => {
+      if (!isDesktop()) {
+        scene.style.transform = '';
+        return;
+      }
+      scene.style.transform = `rotateX(${curX.toFixed(2)}deg) rotateY(${curY.toFixed(2)}deg)`;
+    };
+
+    const tick = () => {
+      rafId = 0;
+      if (document.hidden || !isDesktop()) {
+        if (!isDesktop()) scene.style.transform = '';
+        return;
+      }
+      curX += (targetX - curX) * 0.12;
+      curY += (targetY - curY) * 0.12;
+      apply();
+      if (Math.abs(targetX - curX) >= 0.01 || Math.abs(targetY - curY) >= 0.01) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        curX = targetX;
+        curY = targetY;
+        apply();
+      }
+    };
+
+    const wake = () => {
+      if (rafId || document.hidden || !isDesktop()) return;
+      rafId = requestAnimationFrame(tick);
+    };
+
+    const onResize = () => {
+      rect = stage.getBoundingClientRect();
+      if (!isDesktop()) {
+        targetX = 0;
+        targetY = 0;
+        curX = 0;
+        curY = 0;
+        dragBaseX = 0;
+        dragBaseY = 0;
+        scene.style.transform = '';
+      }
+    };
+
+    const onPointerEnter = () => {
+      rect = stage.getBoundingClientRect();
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.button !== 0 || e.pointerType !== 'mouse' || !isDesktop()) return;
+      isDragging = true;
+      activePointerId = e.pointerId;
+      dragStartPx = e.clientX;
+      dragStartPy = e.clientY;
+      dragBaseX = targetX;
+      dragBaseY = targetY;
+      try {
+        stage.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore synthetic events
+      }
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' || !isDesktop()) return;
+      if (isDragging && activePointerId === e.pointerId) {
+        const dx = e.clientX - dragStartPx;
+        const dy = e.clientY - dragStartPy;
+        targetY = clamp(dragBaseY + dx * 0.06, -16, 16);
+        targetX = clamp(dragBaseX - dy * 0.045, -10, 10);
+        wake();
+        return;
+      }
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const nx = clamp(((e.clientX - rect.left) / rect.width - 0.5) * 2, -1, 1);
+      const ny = clamp(((e.clientY - rect.top) / rect.height - 0.5) * 2, -1, 1);
+      targetY = nx * 10;
+      targetX = -ny * 7;
+      wake();
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      if (activePointerId !== e.pointerId) return;
+      isDragging = false;
+      activePointerId = null;
+    };
+
+    const onPointerLeave = () => {
+      if (isDragging) return;
+      targetX = 0;
+      targetY = 0;
+      wake();
+    };
+
+    const onDblClick = () => {
+      if (!isDesktop()) return;
+      targetX = 0;
+      targetY = 0;
+      dragBaseX = 0;
+      dragBaseY = 0;
+      wake();
+    };
+
+    window.addEventListener('resize', onResize, { passive: true });
+    stage.addEventListener('pointerenter', onPointerEnter, { passive: true });
+    stage.addEventListener('pointerdown', onPointerDown, { passive: true });
+    stage.addEventListener('pointermove', onPointerMove, { passive: true });
+    stage.addEventListener('pointerup', onPointerUp, { passive: true });
+    stage.addEventListener('pointercancel', onPointerUp, { passive: true });
+    stage.addEventListener('lostpointercapture', onPointerUp, { passive: true });
+    stage.addEventListener('pointerleave', onPointerLeave, { passive: true });
+    stage.addEventListener('dblclick', onDblClick, { passive: true });
+
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', onResize);
+      stage.removeEventListener('pointerenter', onPointerEnter);
+      stage.removeEventListener('pointerdown', onPointerDown);
+      stage.removeEventListener('pointermove', onPointerMove);
+      stage.removeEventListener('pointerup', onPointerUp);
+      stage.removeEventListener('pointercancel', onPointerUp);
+      stage.removeEventListener('lostpointercapture', onPointerUp);
+      stage.removeEventListener('pointerleave', onPointerLeave);
+      stage.removeEventListener('dblclick', onDblClick);
+    };
+  }, [reducedMotion]);
+
+  const mascotAlt = MASCOT_ALT[lang];
+
+  return (
+    <aside
+      ref={stageRef}
+      className={`pl-stage${tabHidden ? ' is-paused' : ''}`}
+      aria-label={STAGE_ARIA[lang]}
+    >
+      <div ref={scene3DRef} className="pl-world">
+        <LoginStage3DScene
+          baseUrl={baseUrl}
+          mascotAlt={mascotAlt}
+          reducedMotion={reducedMotion}
+          girlOpenRef={girlOpenRef}
+          girlBlinkRef={girlBlinkRef}
+          pcOpenRef={pcOpenRef}
+          pcBlinkRef={pcBlinkRef}
+        />
+
+        {/* Layer 7: Greeting Speech Bubble — translateZ(80px) on desktop, in-flow on mobile */}
+        <LoginGreetingBubble
+          lang={lang}
+          reducedMotion={reducedMotion}
+          tabHidden={tabHidden}
+        />
       </div>
     </aside>
   );

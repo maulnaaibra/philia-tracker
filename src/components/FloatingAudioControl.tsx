@@ -586,6 +586,11 @@ function FloatingAudioControlInner() {
     setCustomLink('');
   };
 
+  const isLoginRoute =
+    location.pathname.startsWith('/login') ||
+    location.pathname.startsWith('/auth/callback');
+  if (isLoginRoute) return null;
+
   return (
     <>
       {floatHidden && (
