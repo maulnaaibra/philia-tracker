@@ -778,11 +778,15 @@ export const ProfileDashboardSection: React.FC<
       )
     );
   const joinedLabel = (() => {
-    const raw = activeProfile.created_at;
+    const raw = String(activeProfile.created_at ?? '').trim();
     if (!raw) return '';
-    const date = new Date(raw);
+    const normalized = /^\d{4}-\d{2}-\d{2}$/.test(raw)
+      ? `${raw}T00:00:00`
+      : raw.replace(/^(\d{4}-\d{2}-\d{2})\s+/, '$1T');
+    const date = new Date(normalized);
     if (Number.isNaN(date.getTime())) return '';
     return date.toLocaleDateString('id-ID', {
+      day: 'numeric',
       month: 'long',
       year: 'numeric',
     });
