@@ -47,6 +47,7 @@ export interface DiscordPresencePrefs {
   privacyMode: boolean;
   activityStyle: DiscordActivityStyle;
   imageMode: DiscordRpcImageMode;
+  updatedAtMs: number;
 }
 
 export type DiscordCompanionStatus =
@@ -88,7 +89,13 @@ interface CompanionHealthResponse {
   bridge?: string;
   port?: number;
   voicePriority?: boolean;
+  rpc_voice_priority?: boolean;
   imageMode?: DiscordRpcImageMode;
+  rpc_image_mode?: DiscordRpcImageMode;
+  ankiOnlyReview?: boolean;
+  rpc_anki_only_review?: boolean;
+  rpcConfigUpdatedAt?: number;
+  rpc_config_updated_at?: number;
   activeSource?: DiscordPresenceSource | null;
   activeLabel?: string | null;
   paired?: boolean;
@@ -149,6 +156,7 @@ const DEFAULT_PREFS: DiscordPresencePrefs = {
   privacyMode: false,
   activityStyle: 'voice_icon',
   imageMode: 'cover',
+  updatedAtMs: 0,
 };
 
 function normalizeImageMode(raw: unknown): DiscordRpcImageMode {
@@ -206,6 +214,10 @@ export function loadDiscordPresencePrefs(): DiscordPresencePrefs {
       activityStyle:
         parsed.activityStyle === 'auto' ? 'auto' : 'voice_icon',
       imageMode: normalizeImageMode(parsed.imageMode),
+      updatedAtMs:
+        typeof parsed.updatedAtMs === 'number' && Number.isFinite(parsed.updatedAtMs)
+          ? Math.floor(parsed.updatedAtMs)
+          : 0,
     };
   } catch {
     return { ...DEFAULT_PREFS };
@@ -549,6 +561,7 @@ function buildLocalDiscordActivity(
 let activePort: number | null = null;
 let activeViaExtension = false;
 let lastProbeAt = 0;
+let lastSyncedConfigPushTs = 0;
 let inflightProbe: Promise<DiscordPresenceRuntimeState> | null = null;
 let bridgeHeartbeatTimer: number | null = null;
 let heartbeatWorker: Worker | null = null;
@@ -724,6 +737,7 @@ export async function probeDiscordCompanion(
         activePort = found.port;
         activeViaExtension = false;
         lastProbeAt = Date.now();
+        syncPrefsFromBridgeHealth(found.health);
         const hasPairedFlag =
           typeof found.health.paired === 'boolean' ||
           typeof found.health.hasSyncToken === 'boolean';
@@ -756,6 +770,7 @@ export async function probeDiscordCompanion(
           activePort = extFound.port;
           activeViaExtension = true;
           lastProbeAt = Date.now();
+          syncPrefsFromBridgeHealth(extFound.health);
           const hasPairedFlag =
             typeof extFound.health.paired === 'boolean' ||
             typeof extFound.health.hasSyncToken === 'boolean';
@@ -842,6 +857,7 @@ export async function probeLocalAnkiAddonStatus(): Promise<LocalAnkiAddonStatus>
   );
   if (found) {
     const paired = Boolean(found.health.paired ?? found.health.hasSyncToken);
+    syncPrefsFromBridgeHealth(found.health);
     emitState({
       port: found.port,
       kind: found.health.kind || 'companion',
@@ -1133,7 +1149,80 @@ export async function triggerLocalAnkiAddonUpdate(): Promise<{
   };
 }
 
+function syncPrefsFromBridgeHealth(health: CompanionHealthResponse): void {
+  const bridgeTs =
+    Number(health.rpcConfigUpdatedAt ?? health.rpc_config_updated_at ?? 0) || 0;
+  const localTs = currentPrefs.updatedAtMs || 0;
+  const rawImg =
+    health.rpc_image_mode ?? health.imageMode ?? health.presence?.imageMode;
+  const rawVoice =
+    health.rpc_voice_priority ??
+    health.voicePriority ??
+    health.presence?.voicePriority;
+
+  if (bridgeTs > localTs && (rawImg !== undefined || typeof rawVoice === 'boolean')) {
+    const nextPrefs: DiscordPresencePrefs = {
+      ...currentPrefs,
+      imageMode:
+        rawImg !== undefined ? normalizeImageMode(rawImg) : currentPrefs.imageMode,
+      activityStyle:
+        typeof rawVoice === 'boolean'
+          ? rawVoice
+            ? 'voice_icon'
+            : 'auto'
+          : currentPrefs.activityStyle,
+      updatedAtMs: bridgeTs,
+    };
+    const changed =
+      nextPrefs.imageMode !== currentPrefs.imageMode ||
+      nextPrefs.activityStyle !== currentPrefs.activityStyle;
+    currentPrefs = nextPrefs;
+    try {
+      window.localStorage.setItem(
+        DISCORD_PREFS_STORAGE_KEY,
+        JSON.stringify(currentPrefs)
+      );
+    } catch {
+      // ignore storage errors
+    }
+    if (changed && latestBridgeActivity) {
+      const effectivePayload = getEffectivePayload();
+      if (effectivePayload) {
+        const isTrackerFallback = effectivePayload.appMode === 'tracker';
+        const pausedFlag = isTrackerFallback
+          ? effectivePayload.state === 'paused'
+          : effectivePausedState;
+        const startOverride = isTrackerFallback ? null : customStartMs;
+        latestBridgeActivity = buildLocalDiscordActivity(
+          effectivePayload,
+          pausedFlag,
+          startOverride
+        );
+      }
+    }
+    emitState({
+      voicePriority: currentPrefs.activityStyle === 'voice_icon',
+      imageMode: currentPrefs.imageMode,
+    });
+    return;
+  }
+
+  if (localTs > bridgeTs && localTs > lastSyncedConfigPushTs) {
+    lastSyncedConfigPushTs = localTs;
+    const isVoice = currentPrefs.activityStyle === 'voice_icon';
+    void companionRequest('/v1/config', 'POST', {
+      voicePriority: isVoice,
+      rpc_voice_priority: isVoice,
+      imageMode: currentPrefs.imageMode,
+      rpc_image_mode: currentPrefs.imageMode,
+      rpcConfigUpdatedAt: localTs,
+      rpc_config_updated_at: localTs,
+    });
+  }
+}
+
 function applyHealthToState(health: CompanionHealthResponse): void {
+  syncPrefsFromBridgeHealth(health);
   const pres = health.presence;
   emitState({
     status: mapHealthToStatus(health),
@@ -1143,13 +1232,18 @@ function applyHealthToState(health: CompanionHealthResponse): void {
     activeLabel: health.activeLabel ?? pres?.activeLabel ?? (pres?.active ? 'Philia Tracker' : 'Idle'),
     activeTitle: pres?.active ? (pres.title ?? pres.details ?? null) : null,
     voicePriority:
-      typeof health.voicePriority === 'boolean'
-        ? health.voicePriority
-        : typeof pres?.voicePriority === 'boolean'
-          ? pres.voicePriority
-          : currentPrefs.activityStyle === 'voice_icon',
+      typeof health.rpc_voice_priority === 'boolean'
+        ? health.rpc_voice_priority
+        : typeof health.voicePriority === 'boolean'
+          ? health.voicePriority
+          : typeof pres?.voicePriority === 'boolean'
+            ? pres.voicePriority
+            : currentPrefs.activityStyle === 'voice_icon',
     imageMode: normalizeImageMode(
-      health.imageMode ?? pres?.imageMode ?? currentPrefs.imageMode
+      health.rpc_image_mode ??
+        health.imageMode ??
+        pres?.imageMode ??
+        currentPrefs.imageMode
     ),
   });
 }
@@ -1242,13 +1336,18 @@ async function sendPresencePayload(
   activity: LocalDiscordBridgeActivity
 ): Promise<void> {
   lastPresenceSentAt = Date.now();
+  const isVoice = currentPrefs.activityStyle === 'voice_icon';
   const ok = await companionRequest('/v1/presence', 'POST', {
     protocol: COMPANION_PROTOCOL_VERSION,
     sessionId: tabSessionId,
     appMode: activity.appMode,
     source: activity.source,
-    voicePriority: currentPrefs.activityStyle === 'voice_icon',
+    voicePriority: isVoice,
+    rpc_voice_priority: isVoice,
     imageMode: currentPrefs.imageMode,
+    rpc_image_mode: currentPrefs.imageMode,
+    rpcConfigUpdatedAt: currentPrefs.updatedAtMs || 0,
+    rpc_config_updated_at: currentPrefs.updatedAtMs || 0,
     activityType: activity.activityType,
     enabled: true,
     activity,
@@ -1413,7 +1512,13 @@ function pushCurrentEffectiveState(): void {
 export function saveDiscordPresencePrefs(
   patch: Partial<DiscordPresencePrefs>
 ): DiscordPresencePrefs {
-  currentPrefs = { ...currentPrefs, ...patch };
+  const rpcCfgChanged =
+    patch.activityStyle !== undefined || patch.imageMode !== undefined;
+  currentPrefs = {
+    ...currentPrefs,
+    ...patch,
+    ...(rpcCfgChanged ? { updatedAtMs: Date.now() } : {}),
+  };
   try {
     window.localStorage.setItem(
       DISCORD_PREFS_STORAGE_KEY,
@@ -1431,10 +1536,16 @@ export function saveDiscordPresencePrefs(
     sendClearRequest(false);
     emitState({ status: 'disabled', isSharing: false });
   } else {
-    if (patch.activityStyle !== undefined || patch.imageMode !== undefined) {
+    if (rpcCfgChanged) {
+      const isVoice = currentPrefs.activityStyle === 'voice_icon';
+      lastSyncedConfigPushTs = currentPrefs.updatedAtMs;
       void companionRequest('/v1/config', 'POST', {
-        voicePriority: currentPrefs.activityStyle === 'voice_icon',
+        voicePriority: isVoice,
+        rpc_voice_priority: isVoice,
         imageMode: currentPrefs.imageMode,
+        rpc_image_mode: currentPrefs.imageMode,
+        rpcConfigUpdatedAt: currentPrefs.updatedAtMs,
+        rpc_config_updated_at: currentPrefs.updatedAtMs,
       });
     }
     void probeDiscordCompanion(true);

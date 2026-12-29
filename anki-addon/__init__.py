@@ -44,8 +44,11 @@ def _on_state_did_change(new_state: str, old_state: str) -> None:
     if new_state == "review":
         discord_rpc.report_anki_review(_current_deck_name())
     else:
-        # Never hold Discord RPC / Voice Channel while browsing decks or idle
-        discord_rpc.clear_anki_activity()
+        cfg = ui.load_config()
+        if bool(cfg.get("rpc_anki_only_review", True)):
+            discord_rpc.clear_anki_activity()
+        else:
+            discord_rpc.report_anki_browsing()
     if old_state == "review" and new_state != "review":
         ui.run_sync(manual=False, force=True, min_gap_sec=8.0)
 

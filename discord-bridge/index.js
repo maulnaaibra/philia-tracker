@@ -95,7 +95,7 @@ function isModeLogoUrl(url) {
 }
 
 const PROTOCOL_VERSION = 1;
-const COMPANION_VERSION = '1.0.7';
+const COMPANION_VERSION = '1.0.8';
 const JPOD101_PLACEHOLDER_MD5 = '7e2c2f954ef6051373ba916f000168dc';
 const JPOD101_PLACEHOLDER_SIZE = 52288;
 
@@ -272,6 +272,8 @@ let lastHeartbeatAt = 0;
 let activeSource = null;
 let voicePriority = true;
 let imageMode = 'cover';
+let ankiOnlyReview = true;
+let rpcConfigUpdatedAt = 0;
 const alternateChoiceByKey = new Map();
 let alternateNextUseLogo = false;
 const presenceSlots = new Map();
@@ -414,7 +416,13 @@ function buildHealthPayload() {
     host: BRIDGE_HOST,
     port: activePort,
     voicePriority,
+    rpc_voice_priority: voicePriority,
     imageMode,
+    rpc_image_mode: imageMode,
+    ankiOnlyReview,
+    rpc_anki_only_review: ankiOnlyReview,
+    rpcConfigUpdatedAt,
+    rpc_config_updated_at: rpcConfigUpdatedAt,
     activeSource,
     activeLabel,
     discordConnected: discordReady,
@@ -757,8 +765,34 @@ function buildNormalizedPresence(body) {
 }
 
 function handlePresenceUpdate(payload) {
-  if (typeof payload?.imageMode === 'string') {
-    imageMode = normalizeImageMode(payload.imageMode);
+  const hasVoice =
+    typeof payload?.voicePriority === 'boolean' ||
+    typeof payload?.rpc_voice_priority === 'boolean';
+  const hasImage =
+    typeof payload?.imageMode === 'string' ||
+    typeof payload?.rpc_image_mode === 'string';
+  if (hasVoice || hasImage) {
+    const rawTs = Number(payload?.rpcConfigUpdatedAt ?? payload?.rpc_config_updated_at ?? 0);
+    const incomingTs = Number.isFinite(rawTs) && rawTs > 0
+      ? (rawTs >= 1e12 ? Math.floor(rawTs) : Math.floor(rawTs * 1000))
+      : 0;
+    if (rpcConfigUpdatedAt === 0 || incomingTs >= rpcConfigUpdatedAt) {
+      if (hasVoice) {
+        voicePriority = Boolean(
+          typeof payload.voicePriority === 'boolean'
+            ? payload.voicePriority
+            : payload.rpc_voice_priority
+        );
+      }
+      if (hasImage) {
+        imageMode = normalizeImageMode(
+          typeof payload.imageMode === 'string' ? payload.imageMode : payload.rpc_image_mode
+        );
+      }
+      if (incomingTs > rpcConfigUpdatedAt) {
+        rpcConfigUpdatedAt = incomingTs;
+      }
+    }
   }
   const { snapshot } = buildNormalizedPresence(payload);
   let src = snapshot.source;
@@ -845,7 +879,10 @@ const server = http.createServer(async (req, res) => {
   }
   const cleanPath = pathname.replace(/\/+$/, '') || '/';
 
-  if (req.method === 'GET' && (cleanPath === '/v1/health' || cleanPath === '/health')) {
+  if (
+    req.method === 'GET' &&
+    (cleanPath === '/v1/health' || cleanPath === '/health' || cleanPath === '/v1/status' || cleanPath === '/status')
+  ) {
     sendJson(req, res, 200, buildHealthPayload());
     return;
   }
@@ -884,16 +921,49 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (cleanPath === '/v1/config' || cleanPath === '/config') {
-      let changed = false;
-      if (typeof payload?.voicePriority === 'boolean') {
-        voicePriority = payload.voicePriority;
-        changed = true;
-      }
-      if (typeof payload?.imageMode === 'string') {
-        imageMode = normalizeImageMode(payload.imageMode);
-        changed = true;
-      }
-      if (changed) {
+      const hasVoice =
+        typeof payload?.voicePriority === 'boolean' ||
+        typeof payload?.rpc_voice_priority === 'boolean';
+      const hasImage =
+        typeof payload?.imageMode === 'string' ||
+        typeof payload?.rpc_image_mode === 'string';
+      const hasAnkiOnly =
+        typeof payload?.ankiOnlyReview === 'boolean' ||
+        typeof payload?.rpc_anki_only_review === 'boolean';
+      const rawTs = Number(
+        payload?.rpcConfigUpdatedAt ?? payload?.rpc_config_updated_at ?? payload?.updatedAtMs ?? 0
+      );
+      const incomingTs = Number.isFinite(rawTs) && rawTs > 0
+        ? (rawTs >= 1e12 ? Math.floor(rawTs) : Math.floor(rawTs * 1000))
+        : 0;
+      const stale = incomingTs > 0 && rpcConfigUpdatedAt > 0 && incomingTs < rpcConfigUpdatedAt;
+      if (!stale && (hasVoice || hasImage || hasAnkiOnly)) {
+        if (hasVoice) {
+          voicePriority = Boolean(
+            typeof payload.voicePriority === 'boolean'
+              ? payload.voicePriority
+              : payload.rpc_voice_priority
+          );
+        }
+        if (hasImage) {
+          imageMode = normalizeImageMode(
+            typeof payload.imageMode === 'string' ? payload.imageMode : payload.rpc_image_mode
+          );
+        }
+        if (hasAnkiOnly) {
+          ankiOnlyReview = Boolean(
+            typeof payload.ankiOnlyReview === 'boolean'
+              ? payload.ankiOnlyReview
+              : payload.rpc_anki_only_review
+          );
+          if (ankiOnlyReview) {
+            const ankiEntry = presenceSlots.get('anki');
+            if (ankiEntry && /browsing/i.test(String(ankiEntry.snapshot?.state || ''))) {
+              presenceSlots.delete('anki');
+            }
+          }
+        }
+        rpcConfigUpdatedAt = incomingTs > 0 ? incomingTs : Date.now();
         reconcileWinner();
       }
       sendJson(req, res, 200, buildHealthPayload());

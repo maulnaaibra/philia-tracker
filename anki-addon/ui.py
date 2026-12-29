@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import datetime
 import threading
+import time
 from typing import Any, Callable, Dict
 
 from aqt import mw
 from aqt.qt import (
     QAction,
     QCheckBox,
+    QComboBox,
     QDialog,
     QFormLayout,
     QHBoxLayout,
@@ -59,6 +61,11 @@ def load_config() -> Dict[str, Any]:
         "auto_sync": True,
         "auto_check_update": True,
         "discord_rpc_enabled": True,
+        "discord_rpc_image_mode": "cover",
+        "rpc_image_mode": "cover",
+        "rpc_voice_priority": True,
+        "rpc_anki_only_review": True,
+        "rpc_config_updated_at": 0,
         "sync_interval_minutes": 5,
         "sync_days_back": 7,
         "deck_filter": "",
@@ -72,6 +79,8 @@ def load_config() -> Dict[str, Any]:
     raw = mw.addonManager.getConfig(ADDON_KEY)
     if isinstance(raw, dict):
         defaults.update(raw)
+        if "rpc_image_mode" not in raw and raw.get("discord_rpc_image_mode"):
+            defaults["rpc_image_mode"] = raw.get("discord_rpc_image_mode")
     return defaults
 
 
@@ -666,6 +675,104 @@ def open_settings_dialog() -> None:
     _ = (res == _q_dialog_accepted())
 
 
+def open_rpc_settings_dialog() -> None:
+    cfg = load_config()
+    live = discord_rpc.get_rpc_settings()
+    cfg_ts = int(cfg.get("rpc_config_updated_at") or 0)
+    live_ts = int(live.get("updated_at_ms") or 0)
+    if live_ts > cfg_ts:
+        current_mode = str(live.get("image_mode") or "cover")
+        current_voice = bool(live.get("voice_priority", True))
+        current_anki_only = bool(live.get("anki_only_review", True))
+    else:
+        current_mode = str(cfg.get("rpc_image_mode") or cfg.get("discord_rpc_image_mode") or "cover")
+        current_voice = bool(cfg.get("rpc_voice_priority", True))
+        current_anki_only = bool(cfg.get("rpc_anki_only_review", True))
+
+    dlg = QDialog(mw)
+    dlg.setWindowTitle("Pengaturan Discord RPC — Philia Tracker")
+    dlg.setMinimumWidth(440)
+
+    root = QVBoxLayout(dlg)
+    form = QFormLayout()
+
+    mode_combo = QComboBox()
+    mode_options = [
+        ("Cover / Thumbnail", "cover"),
+        ("Logo Philia", "logo"),
+        ("Bergantian per sesi/bab", "alternate"),
+    ]
+    selected_idx = 0
+    for idx, (label, value) in enumerate(mode_options):
+        mode_combo.addItem(label, value)
+        if value == current_mode:
+            selected_idx = idx
+    mode_combo.setCurrentIndex(selected_idx)
+    form.addRow("Mode Gambar RPC:", mode_combo)
+
+    voice_cb = QCheckBox("Prioritas Voice Channel (Playing; nonaktif = Watching)")
+    voice_cb.setChecked(current_voice)
+    form.addRow("", voice_cb)
+
+    anki_only_cb = QCheckBox("Anki hanya tampil saat Review (clear saat idle di Deck Browser)")
+    anki_only_cb.setChecked(current_anki_only)
+    form.addRow("", anki_only_cb)
+
+    root.addLayout(form)
+
+    port = discord_rpc.get_port()
+    if port:
+        status_text = f"Bridge lokal aktif di 127.0.0.1:{port} — perubahan langsung diterapkan."
+    else:
+        status_text = "Bridge lokal belum aktif — tersimpan dan berlaku saat RPC diaktifkan / Anki direstart."
+    status_lbl = QLabel(status_text)
+    status_lbl.setWordWrap(True)
+    root.addWidget(status_lbl)
+
+    btns = QHBoxLayout()
+    btn_cancel = QPushButton("Batal")
+    btn_save = QPushButton("Simpan")
+    btn_save.setDefault(True)
+    btns.addStretch(1)
+    btns.addWidget(btn_cancel)
+    btns.addWidget(btn_save)
+    root.addLayout(btns)
+
+    def _persist_rpc() -> None:
+        selected_mode = str(mode_combo.currentData() or "cover")
+        voice_val = voice_cb.isChecked()
+        anki_only_val = anki_only_cb.isChecked()
+        now_ms = int(time.time() * 1000)
+        latest = load_config()
+        latest["rpc_image_mode"] = selected_mode
+        latest["discord_rpc_image_mode"] = selected_mode
+        latest["rpc_voice_priority"] = voice_val
+        latest["rpc_anki_only_review"] = anki_only_val
+        latest["rpc_config_updated_at"] = now_ms
+        save_config(latest)
+        applied = discord_rpc.apply_rpc_settings(
+            image_mode=selected_mode,
+            voice_priority=voice_val,
+            anki_only_review=anki_only_val,
+            updated_at_ms=now_ms,
+        )
+        if getattr(mw, "state", "") != "review":
+            if anki_only_val:
+                discord_rpc.clear_anki_activity()
+            else:
+                discord_rpc.report_anki_browsing()
+        if applied:
+            tooltip("Philia Tracker: Pengaturan RPC diperbarui langsung.")
+        else:
+            tooltip("Philia Tracker: Pengaturan RPC disimpan (restart/aktifkan RPC untuk menerapkan).")
+
+    btn_cancel.clicked.connect(dlg.reject)
+    btn_save.clicked.connect(lambda: (_persist_rpc(), dlg.accept()))
+
+    res = dlg.exec() if hasattr(dlg, "exec") else dlg.exec_()
+    _ = (res == _q_dialog_accepted())
+
+
 def install_menu() -> None:
     global _submenu, _status_action, _discord_rpc_action
     if _submenu is not None:
@@ -678,6 +785,10 @@ def install_menu() -> None:
     act_settings = QAction("Pengaturan & Token…", mw)
     act_settings.triggered.connect(open_settings_dialog)
     menu.addAction(act_settings)
+
+    act_rpc_settings = QAction("Pengaturan RPC…", mw)
+    act_rpc_settings.triggered.connect(open_rpc_settings_dialog)
+    menu.addAction(act_rpc_settings)
 
     act_sync = QAction("Sync Sekarang", mw)
     act_sync.triggered.connect(lambda: run_sync(manual=True))

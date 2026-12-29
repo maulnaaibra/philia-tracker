@@ -199,28 +199,77 @@ def _extract_chapter(raw: Dict[str, Any]) -> Optional[int]:
     return None
 
 
-def _load_saved_image_mode() -> str:
+def _normalize_ts_ms(raw_val: Any) -> int:
+    if isinstance(raw_val, bool) or raw_val is None:
+        return 0
+    try:
+        iv = int(raw_val)
+        if iv <= 0:
+            return 0
+        return iv if iv >= 1_000_000_000_000 else iv * 1000
+    except Exception:
+        return 0
+
+
+def _load_saved_rpc_config() -> Dict[str, Any]:
     try:
         from aqt import mw  # type: ignore
 
         if mw is not None:
             cfg = mw.addonManager.getConfig(__package__) or {}
-            return _normalize_image_mode(cfg.get("discord_rpc_image_mode"))
+            img_raw = cfg.get("rpc_image_mode") or cfg.get("discord_rpc_image_mode")
+            return {
+                "image_mode": _normalize_image_mode(img_raw),
+                "voice_priority": bool(cfg.get("rpc_voice_priority", True)),
+                "anki_only_review": bool(cfg.get("rpc_anki_only_review", True)),
+                "updated_at_ms": _normalize_ts_ms(cfg.get("rpc_config_updated_at")),
+            }
     except Exception:
         pass
-    return "cover"
+    return {
+        "image_mode": "cover",
+        "voice_priority": True,
+        "anki_only_review": True,
+        "updated_at_ms": 0,
+    }
 
 
-def _save_image_mode(mode: str) -> None:
-    try:
-        from aqt import mw  # type: ignore
+def _save_rpc_config(
+    image_mode: str,
+    voice_priority: bool,
+    anki_only_review: bool,
+    updated_at_ms: int,
+) -> None:
+    clean_img = _normalize_image_mode(image_mode)
+    clean_voice = bool(voice_priority)
+    clean_anki_only = bool(anki_only_review)
+    clean_ts = _normalize_ts_ms(updated_at_ms)
 
-        if mw is not None:
+    def _write() -> None:
+        try:
+            from aqt import mw  # type: ignore
+
+            if mw is None:
+                return
             cfg = mw.addonManager.getConfig(__package__) or {}
-            cfg["discord_rpc_image_mode"] = _normalize_image_mode(mode)
+            cfg["rpc_image_mode"] = clean_img
+            cfg["discord_rpc_image_mode"] = clean_img
+            cfg["rpc_voice_priority"] = clean_voice
+            cfg["rpc_anki_only_review"] = clean_anki_only
+            cfg["rpc_config_updated_at"] = clean_ts
             mw.addonManager.writeConfig(__package__, cfg)
+        except Exception:
+            pass
+
+    try:
+        from aqt import mw  # type: ignore
+
+        if mw is not None and getattr(mw, "taskman", None) is not None:
+            mw.taskman.run_on_main(_write)
+            return
     except Exception:
         pass
+    _write()
 
 
 def _logo_url_for_mode(app_mode: str) -> str:
@@ -615,8 +664,11 @@ class PresenceState:
         self._ipc = ipc
         self._lock = threading.RLock()
         self._slots: Dict[str, Dict[str, Any]] = {}
-        self._voice_priority: bool = True
-        self._image_mode: str = _load_saved_image_mode()
+        saved_cfg = _load_saved_rpc_config()
+        self._voice_priority: bool = bool(saved_cfg.get("voice_priority", True))
+        self._image_mode: str = _normalize_image_mode(saved_cfg.get("image_mode"))
+        self._anki_only_review: bool = bool(saved_cfg.get("anki_only_review", True))
+        self._config_updated_at: int = _normalize_ts_ms(saved_cfg.get("updated_at_ms"))
         self._alt_choice_by_key: Dict[str, bool] = {}
         self._alt_next_use_logo: bool = False
         self._active_source: Optional[str] = None
@@ -935,7 +987,13 @@ class PresenceState:
             "kind": "anki-addon",
             "port": self.port,
             "voicePriority": self._voice_priority,
+            "rpc_voice_priority": self._voice_priority,
             "imageMode": self._image_mode,
+            "rpc_image_mode": self._image_mode,
+            "ankiOnlyReview": self._anki_only_review,
+            "rpc_anki_only_review": self._anki_only_review,
+            "rpcConfigUpdatedAt": self._config_updated_at,
+            "rpc_config_updated_at": self._config_updated_at,
             "activeSource": snap.get("activeSource"),
             "activeLabel": snap.get("activeLabel"),
             "paired": bool(pairing.get("paired")),
@@ -952,23 +1010,71 @@ class PresenceState:
             "presence": snap,
         }
 
-    def set_config(self, body: Dict[str, Any]) -> None:
-        has_voice = "voicePriority" in body
-        has_image = "imageMode" in body
-        if not has_voice and not has_image:
-            return
-        new_image_mode: Optional[str] = None
+    def get_rpc_settings(self) -> Dict[str, Any]:
         with self._lock:
+            return {
+                "image_mode": self._image_mode,
+                "voice_priority": self._voice_priority,
+                "anki_only_review": self._anki_only_review,
+                "updated_at_ms": self._config_updated_at,
+            }
+
+    def set_config(self, body: Dict[str, Any], persist: bool = True) -> None:
+        has_voice = "voicePriority" in body or "rpc_voice_priority" in body
+        has_image = "imageMode" in body or "rpc_image_mode" in body
+        has_anki_only = "ankiOnlyReview" in body or "rpc_anki_only_review" in body
+        if not has_voice and not has_image and not has_anki_only:
+            return
+        incoming_ts = _normalize_ts_ms(
+            body.get("rpcConfigUpdatedAt")
+            if body.get("rpcConfigUpdatedAt") is not None
+            else (
+                body.get("rpc_config_updated_at")
+                if body.get("rpc_config_updated_at") is not None
+                else body.get("updatedAtMs")
+            )
+        )
+        now_ms = int(time.time() * 1000)
+        with self._lock:
+            if incoming_ts > 0 and self._config_updated_at > 0 and incoming_ts < self._config_updated_at:
+                return
             if has_voice:
-                self._voice_priority = bool(body.get("voicePriority"))
+                raw_voice = (
+                    body.get("voicePriority")
+                    if "voicePriority" in body
+                    else body.get("rpc_voice_priority")
+                )
+                self._voice_priority = bool(raw_voice)
             if has_image:
-                new_image_mode = _normalize_image_mode(body.get("imageMode"))
-                self._image_mode = new_image_mode
+                raw_img = (
+                    body.get("imageMode")
+                    if "imageMode" in body
+                    else body.get("rpc_image_mode")
+                )
+                self._image_mode = _normalize_image_mode(raw_img)
+            if has_anki_only:
+                raw_ao = (
+                    body.get("ankiOnlyReview")
+                    if "ankiOnlyReview" in body
+                    else body.get("rpc_anki_only_review")
+                )
+                self._anki_only_review = bool(raw_ao)
+                if self._anki_only_review:
+                    anki_entry = self._slots.get("anki")
+                    if anki_entry is not None:
+                        st_txt = str((anki_entry.get("data") or {}).get("state") or "")
+                        if "browsing" in st_txt.lower():
+                            self._slots.pop("anki", None)
+            self._config_updated_at = max(incoming_ts, now_ms) if incoming_ts <= 0 else incoming_ts
+            saved_img = self._image_mode
+            saved_voice = self._voice_priority
+            saved_anki_only = self._anki_only_review
+            saved_ts = self._config_updated_at
             should_debounce, timer, target_cid, discord_act, should_clear = (
                 self._apply_winner_unlocked(time.time())
             )
-        if new_image_mode is not None:
-            _save_image_mode(new_image_mode)
+        if persist:
+            _save_rpc_config(saved_img, saved_voice, saved_anki_only, saved_ts)
         if should_clear:
             self._ipc.set_activity(None)
         elif should_debounce and timer is not None:
@@ -978,12 +1084,33 @@ class PresenceState:
 
     def update(self, body: Dict[str, Any]) -> None:
         raw_activity = body.get("activity") if isinstance(body.get("activity"), dict) else body
-        if "voicePriority" in body or "imageMode" in body:
+        has_voice = "voicePriority" in body or "rpc_voice_priority" in body
+        has_image = "imageMode" in body or "rpc_image_mode" in body
+        if has_voice or has_image:
+            incoming_ts = _normalize_ts_ms(
+                body.get("rpcConfigUpdatedAt")
+                if body.get("rpcConfigUpdatedAt") is not None
+                else body.get("rpc_config_updated_at")
+            )
             with self._lock:
-                if "voicePriority" in body:
-                    self._voice_priority = bool(body.get("voicePriority"))
-                if "imageMode" in body:
-                    self._image_mode = _normalize_image_mode(body.get("imageMode"))
+                # Never let routine web heartbeats clobber a newer change made in Anki
+                if self._config_updated_at == 0 or incoming_ts >= self._config_updated_at:
+                    if has_voice:
+                        raw_voice = (
+                            body.get("voicePriority")
+                            if "voicePriority" in body
+                            else body.get("rpc_voice_priority")
+                        )
+                        self._voice_priority = bool(raw_voice)
+                    if has_image:
+                        raw_img = (
+                            body.get("imageMode")
+                            if "imageMode" in body
+                            else body.get("rpc_image_mode")
+                        )
+                        self._image_mode = _normalize_image_mode(raw_img)
+                    if incoming_ts > self._config_updated_at:
+                        self._config_updated_at = incoming_ts
         if body.get("enabled") is False:
             self.clear()
             return
@@ -1460,6 +1587,90 @@ def report_anki_review(deck_name: str = "") -> None:
                     "details": "Anki Review",
                     "state": state_label,
                     "startTimestamp": int(time.time()),
+                    "largeImage": TRACKER_LOGO_URL,
+                    "largeText": "Philia Tracker · Anki",
+                    "smallImage": TRACKER_LOGO_URL,
+                    "smallText": "Philia Tracker",
+                },
+            }
+        )
+    except Exception:
+        pass
+
+
+def get_rpc_settings() -> Dict[str, Any]:
+    """Return live runtime RPC settings if running, else saved add-on config."""
+    with _RUNTIME_LOCK:
+        runtime = _RUNTIME
+    if runtime is not None:
+        return runtime.state.get_rpc_settings()
+    return _load_saved_rpc_config()
+
+
+def apply_rpc_settings(
+    image_mode: str,
+    voice_priority: bool,
+    anki_only_review: bool,
+    updated_at_ms: int,
+) -> bool:
+    """Push RPC settings live to the built-in bridge, or best-effort to an external local bridge."""
+    payload = {
+        "imageMode": _normalize_image_mode(image_mode),
+        "rpc_image_mode": _normalize_image_mode(image_mode),
+        "voicePriority": bool(voice_priority),
+        "rpc_voice_priority": bool(voice_priority),
+        "ankiOnlyReview": bool(anki_only_review),
+        "rpc_anki_only_review": bool(anki_only_review),
+        "rpcConfigUpdatedAt": _normalize_ts_ms(updated_at_ms),
+        "rpc_config_updated_at": _normalize_ts_ms(updated_at_ms),
+    }
+    with _RUNTIME_LOCK:
+        runtime = _RUNTIME
+    if runtime is not None and runtime.server is not None:
+        runtime.state.set_config(payload, persist=False)
+        return True
+
+    def _push_external() -> None:
+        raw = json.dumps(payload).encode("utf-8")
+        for port in CANDIDATE_PORTS:
+            try:
+                req = urllib.request.Request(
+                    f"http://{BIND_HOST}:{port}/v1/config",
+                    data=raw,
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=1.0) as resp:
+                    if 200 <= resp.status < 300:
+                        return
+            except Exception:
+                continue
+
+    threading.Thread(target=_push_external, daemon=True).start()
+    return False
+
+
+def report_anki_browsing() -> None:
+    """Register lightweight Anki browsing status ONLY when rpc_anki_only_review is False."""
+    with _RUNTIME_LOCK:
+        runtime = _RUNTIME
+    if runtime is None:
+        return
+    if runtime.state.get_rpc_settings().get("anki_only_review", True):
+        return
+    try:
+        runtime.state.update(
+            {
+                "appMode": "tracker",
+                "source": "anki",
+                "sessionId": "anki-review",
+                "activity": {
+                    "appMode": "tracker",
+                    "source": "anki",
+                    "activityType": 0,
+                    "title": "Anki",
+                    "details": "Anki",
+                    "state": "Browsing decks",
                     "largeImage": TRACKER_LOGO_URL,
                     "largeText": "Philia Tracker · Anki",
                     "smallImage": TRACKER_LOGO_URL,
