@@ -1054,6 +1054,11 @@ export const WatchLearnSection: React.FC = () => {
   const fsSettingsPopoverRef = useRef<HTMLDivElement | null>(null);
   const captionAreaRef = useRef<HTMLDivElement | null>(null);
   const subtitleOverlayRef = useRef<HTMLDivElement | null>(null);
+  const overlayJpLineRef = useRef<HTMLSpanElement | null>(null);
+  const [singleLineScale, setSingleLineScale] = useState<{ x: number; y: number }>({
+    x: 1,
+    y: 1,
+  });
   const playerStageRef = useRef<HTMLDivElement | null>(null);
   const lastNonZeroSubBgOpacityRef = useRef<number>(
     prefs.subtitleBgOpacity > 0 ? prefs.subtitleBgOpacity : 75
@@ -1420,6 +1425,7 @@ export const WatchLearnSection: React.FC = () => {
   const isSubtitleTypoModified =
     prefs.subtitleFont !== DEFAULT_WATCH_PREFS.subtitleFont ||
     prefs.subtitleFontSize !== DEFAULT_WATCH_PREFS.subtitleFontSize ||
+    prefs.subtitleSingleLine !== DEFAULT_WATCH_PREFS.subtitleSingleLine ||
     Math.abs(prefs.subtitleLetterSpacing) >= 0.005 ||
     prefs.subtitleBgOpacity !== DEFAULT_WATCH_PREFS.subtitleBgOpacity ||
     prefs.subtitleOverlayBackground !== DEFAULT_WATCH_PREFS.subtitleOverlayBackground;
@@ -2813,6 +2819,53 @@ export const WatchLearnSection: React.FC = () => {
       : null;
   activeCueIndexRef.current = activeCueIndex;
   activeCueRefObj.current = activeCue;
+
+  useLayoutEffect(() => {
+    if (!prefs.subtitleSingleLine) {
+      setSingleLineScale((prev) =>
+        Math.abs(prev.x - 1) > 0.005 || Math.abs(prev.y - 1) > 0.005
+          ? { x: 1, y: 1 }
+          : prev
+      );
+      return;
+    }
+    const stageEl = playerStageRef.current;
+    const lineEl = overlayJpLineRef.current;
+    if (!stageEl || !lineEl) return;
+    const stageW = isRotatedLandscapeActive
+      ? viewportDims.h
+      : stageEl.clientWidth || viewportDims.w;
+    const availableW = Math.max(160, stageW * 0.94 - 32);
+    const naturalW = lineEl.scrollWidth;
+    if (naturalW <= 0 || naturalW <= availableW) {
+      setSingleLineScale((prev) =>
+        Math.abs(prev.x - 1) > 0.005 || Math.abs(prev.y - 1) > 0.005
+          ? { x: 1, y: 1 }
+          : prev
+      );
+      return;
+    }
+    const ratio = availableW / naturalW;
+    const nextX = Math.max(0.35, Math.min(1, ratio));
+    const nextY = ratio >= 0.68 ? 1 : Math.max(0.62, Math.min(1, ratio / 0.68));
+    setSingleLineScale((prev) =>
+      Math.abs(prev.x - nextX) > 0.005 || Math.abs(prev.y - nextY) > 0.005
+        ? { x: nextX, y: nextY }
+        : prev
+    );
+  }, [
+    prefs.subtitleSingleLine,
+    activeCue?.id,
+    activeCue?.text,
+    prefs.subtitleFontSize,
+    prefs.subtitleLetterSpacing,
+    prefs.subtitleFont,
+    prefs.showFurigana,
+    isAnyFullscreen,
+    isRotatedLandscapeActive,
+    viewportDims.w,
+    viewportDims.h,
+  ]);
 
   useEffect(() => {
     if (!activeVideo || !isPlaying) return;
@@ -7261,11 +7314,15 @@ export const WatchLearnSection: React.FC = () => {
                       ? Math.min(18.5, Math.max(14.5, effH * 0.039))
                       : Math.min(16, Math.max(12.5, effH * 0.034));
                 const overlayJpFontSize = isCompactOverlay
-                  ? Math.round(Math.min(28, Math.max(11.5, baseCompactJp * aaScale)) * 10) / 10
+                  ? prefs.subtitleSingleLine
+                    ? Math.round(Math.min(44, Math.max(16, prefs.subtitleFontSize * 0.95)) * 10) / 10
+                    : Math.round(Math.min(34, Math.max(11.5, baseCompactJp * aaScale)) * 10) / 10
                   : isAnyFullscreen && isMobileViewport
-                    ? isLandscapeLayout
-                      ? Math.round(Math.min(26, Math.max(16, Math.min(prefs.subtitleFontSize, effH * 0.068))))
-                      : Math.round(Math.min(22, Math.max(14, Math.min(prefs.subtitleFontSize, viewportDims.w * 0.042))))
+                    ? prefs.subtitleSingleLine
+                      ? Math.round(Math.min(44, Math.max(18, prefs.subtitleFontSize)))
+                      : isLandscapeLayout
+                        ? Math.round(Math.min(38, Math.max(16, Math.min(prefs.subtitleFontSize, effH * 0.085))))
+                        : Math.round(Math.min(34, Math.max(14, Math.min(prefs.subtitleFontSize, viewportDims.w * 0.055))))
                     : isAnyFullscreen
                       ? Math.round(prefs.subtitleFontSize * 1.2)
                       : prefs.subtitleFontSize;
@@ -7345,8 +7402,15 @@ export const WatchLearnSection: React.FC = () => {
                     }}
                     onTouchStart={(e) => e.stopPropagation()}
                     style={{
-                      maxWidth: isCompactOverlay ? 'calc(100% - 28px)' : '92%',
+                      maxWidth: prefs.subtitleSingleLine
+                        ? isCompactOverlay
+                          ? 'calc(100% - 16px)'
+                          : '96%'
+                        : isCompactOverlay
+                          ? 'calc(100% - 28px)'
+                          : '92%',
                       maxHeight: '100%',
+                      overflow: prefs.subtitleSingleLine ? 'hidden' : undefined,
                       backgroundColor: overlayBgCss,
                       padding: isCompactOverlay
                         ? '6px 14px'
@@ -7378,9 +7442,30 @@ export const WatchLearnSection: React.FC = () => {
                         WebkitOverflowScrolling: 'touch',
                         touchAction: 'pan-y',
                       }}
-                      className="min-h-0 w-full overflow-y-auto overscroll-contain text-center font-medium text-[#f5f5f5] select-text whitespace-normal [overflow-wrap:break-word] scrollbar-thin"
+                      className={
+                        prefs.subtitleSingleLine
+                          ? 'min-h-0 flex justify-center w-full overflow-visible text-center font-medium text-[#f5f5f5] select-text whitespace-nowrap'
+                          : 'min-h-0 w-full overflow-y-auto overscroll-contain text-center font-medium text-[#f5f5f5] select-text whitespace-normal [overflow-wrap:break-word] scrollbar-thin'
+                      }
                     >
-                      {renderTokens(activeCue, 'caption', true)}
+                      {prefs.subtitleSingleLine ? (
+                        <span
+                          ref={overlayJpLineRef}
+                          style={{
+                            display: 'inline-block',
+                            whiteSpace: 'nowrap',
+                            transformOrigin: 'center center',
+                            transform:
+                              singleLineScale.x < 0.999 || singleLineScale.y < 0.999
+                                ? `scale(${singleLineScale.x.toFixed(4)}, ${singleLineScale.y.toFixed(4)})`
+                                : undefined,
+                          }}
+                        >
+                          {renderTokens(activeCue, 'caption', true)}
+                        </span>
+                      ) : (
+                        renderTokens(activeCue, 'caption', true)
+                      )}
                     </div>
                     {prefs.showTranslation && activeCue.translation && (
                       <div
@@ -10250,6 +10335,7 @@ export const WatchLearnSection: React.FC = () => {
                     updatePrefs({
                       subtitleFont: DEFAULT_WATCH_PREFS.subtitleFont,
                       subtitleFontSize: DEFAULT_WATCH_PREFS.subtitleFontSize,
+                      subtitleSingleLine: DEFAULT_WATCH_PREFS.subtitleSingleLine,
                       subtitleLetterSpacing: DEFAULT_WATCH_PREFS.subtitleLetterSpacing,
                       subtitleBgOpacity: DEFAULT_WATCH_PREFS.subtitleBgOpacity,
                       subtitleOverlayBackground:
@@ -10331,7 +10417,7 @@ export const WatchLearnSection: React.FC = () => {
                   type="range"
                   aria-label="Ukuran subtitle"
                   min={18}
-                  max={36}
+                  max={52}
                   step={1}
                   value={prefs.subtitleFontSize}
                   onChange={(e) =>
@@ -10344,7 +10430,7 @@ export const WatchLearnSection: React.FC = () => {
                   aria-label="Perbesar ukuran subtitle"
                   onClick={() =>
                     updatePrefs({
-                      subtitleFontSize: Math.min(36, prefs.subtitleFontSize + 1),
+                      subtitleFontSize: Math.min(52, prefs.subtitleFontSize + 1),
                     })
                   }
                   style={{
@@ -10357,6 +10443,42 @@ export const WatchLearnSection: React.FC = () => {
                 </button>
               </div>
             </div>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={prefs.subtitleSingleLine}
+              onClick={() =>
+                updatePrefs({ subtitleSingleLine: !prefs.subtitleSingleLine })
+              }
+              className="w-full flex items-center justify-between gap-3 py-0.5 text-[11.5px] cursor-pointer"
+            >
+              <span
+                className="min-w-0 flex-1 text-left"
+                style={{ color: 'var(--text-secondary, var(--db-ink-muted, #c4c7c5))' }}
+              >
+                1 Baris (tanpa turun)
+              </span>
+              <span
+                style={{
+                  backgroundColor: prefs.subtitleSingleLine
+                    ? 'var(--accent, #a8c7fa)'
+                    : 'var(--bg-elevated, #282a2c)',
+                }}
+                className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
+              >
+                <span
+                  style={{
+                    backgroundColor: prefs.subtitleSingleLine
+                      ? 'var(--accent-on, #062e6f)'
+                      : 'var(--text-muted, #9aa0a6)',
+                  }}
+                  className={`inline-block h-3.5 w-3.5 rounded-full transition-transform ${
+                    prefs.subtitleSingleLine ? 'translate-x-4.5' : 'translate-x-1'
+                  }`}
+                />
+              </span>
+            </button>
 
             <div className="space-y-1">
               <div className="flex items-center justify-between gap-2 text-[11px]">
@@ -10441,6 +10563,8 @@ export const WatchLearnSection: React.FC = () => {
                 type="button"
                 onClick={() => {
                   updatePrefs({
+                    subtitleFontSize: DEFAULT_WATCH_PREFS.subtitleFontSize,
+                    subtitleSingleLine: DEFAULT_WATCH_PREFS.subtitleSingleLine,
                     subtitleBottomOffsetPx: DEFAULT_WATCH_PREFS.subtitleBottomOffsetPx,
                     subtitleNormalBottomOffsetPx:
                       DEFAULT_WATCH_PREFS.subtitleNormalBottomOffsetPx,
@@ -10605,6 +10729,31 @@ export const WatchLearnSection: React.FC = () => {
                   />
                 </div>
 
+                {/* Ukuran Subtitle */}
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-3 text-[11px]">
+                    <span className="font-medium" style={{ color: 'var(--text-secondary, #c4c7c5)' }}>
+                      Ukuran subtitle
+                    </span>
+                    <span className="tabular-nums font-medium shrink-0">
+                      {prefs.subtitleFontSize}px
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    aria-label="Ukuran subtitle"
+                    min={18}
+                    max={52}
+                    step={1}
+                    value={prefs.subtitleFontSize}
+                    onChange={(e) =>
+                      updatePrefs({ subtitleFontSize: Number(e.target.value) })
+                    }
+                    style={{ accentColor: 'var(--accent, #a8c7fa)' }}
+                    className="w-full db-range cursor-pointer"
+                  />
+                </div>
+
                 {/* Posisi Subtitle */}
                 <div className="space-y-1">
                   <div className="flex items-center justify-between gap-3 text-[11px]">
@@ -10657,6 +10806,7 @@ export const WatchLearnSection: React.FC = () => {
                 >
                   {(
                     [
+                      { key: 'subtitleSingleLine', label: '1 Baris (tanpa turun)', checked: prefs.subtitleSingleLine },
                       { key: 'showFurigana', label: 'Furigana', checked: prefs.showFurigana },
                       { key: 'showTranslation', label: 'Sub Indo', checked: prefs.showTranslation },
                       { key: 'pauseOnWordClick', label: 'Jeda saat lookup', checked: prefs.pauseOnWordClick },

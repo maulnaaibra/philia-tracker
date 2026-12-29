@@ -102,6 +102,7 @@ export interface WatchLearnPrefs {
   largeText: boolean;
   subtitleFont: WatchSubtitleFontId;
   subtitleFontSize: number;
+  subtitleSingleLine: boolean;
   subtitleLetterSpacing: number;
   subtitleOverlayOnVideo: boolean;
   subtitleOverlayBackground: boolean;
@@ -269,6 +270,7 @@ export const DEFAULT_WATCH_PREFS: WatchLearnPrefs = {
   largeText: false,
   subtitleFont: 'default',
   subtitleFontSize: 18,
+  subtitleSingleLine: false,
   subtitleLetterSpacing: 0,
   subtitleOverlayOnVideo: false,
   subtitleOverlayBackground: true,
@@ -309,7 +311,7 @@ export function loadWatchPrefs(): WatchLearnPrefs {
     const rawSize = Number(parsed.subtitleFontSize);
     const subtitleFontSize =
       Number.isFinite(rawSize) && rawSize > 0
-        ? Math.round(Math.min(36, Math.max(18, rawSize)))
+        ? Math.round(Math.min(52, Math.max(18, rawSize)))
         : legacyLarge
           ? 24
           : DEFAULT_WATCH_PREFS.subtitleFontSize;
@@ -397,6 +399,10 @@ export function loadWatchPrefs(): WatchLearnPrefs {
       largeText: legacyLarge,
       subtitleFont,
       subtitleFontSize,
+      subtitleSingleLine:
+        typeof parsed.subtitleSingleLine === 'boolean'
+          ? parsed.subtitleSingleLine
+          : DEFAULT_WATCH_PREFS.subtitleSingleLine,
       subtitleLetterSpacing,
       subtitleOverlayOnVideo: Boolean(parsed.subtitleOverlayOnVideo),
       subtitleOverlayBackground,
