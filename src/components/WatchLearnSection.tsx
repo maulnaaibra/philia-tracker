@@ -1042,6 +1042,7 @@ export const WatchLearnSection: React.FC = () => {
   );
   const [subTypoOpen, setSubTypoOpen] = useState(false);
   const [fsSettingsOpen, setFsSettingsOpen] = useState(false);
+  const [fsSettingsTab, setFsSettingsTab] = useState<'umum' | 'warna' | 'kamus' | 'masker'>('umum');
   const [subTypoPos, setSubTypoPos] = useState<{ top: number; left: number }>({
     top: 0,
     left: 12,
@@ -7760,13 +7761,23 @@ export const WatchLearnSection: React.FC = () => {
                   >
                     −0.1
                   </button>
-                  <span
-                    style={{ color: 'var(--text-secondary, #c4c7c5)' }}
-                    className="text-xs tabular-nums min-w-[36px] text-center shrink-0"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (subtitleOffsetSec !== 0) updateSubOffset(0);
+                    }}
+                    style={{
+                      color:
+                        subtitleOffsetSec !== 0
+                          ? 'var(--accent, #a8c7fa)'
+                          : 'var(--text-secondary, #c4c7c5)',
+                    }}
+                    className="text-xs tabular-nums min-w-[36px] text-center shrink-0 rounded-md px-1 py-0.5 hover:bg-[var(--bg-elevated,#282a2c)] cursor-pointer touch-manipulation"
+                    title="Klik untuk reset offset ke 0s"
                   >
                     {subtitleOffsetSec >= 0 ? '+' : ''}
                     {subtitleOffsetSec.toFixed(1)}s
-                  </span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => updateSubOffset(subtitleOffsetSec + 0.1)}
@@ -7779,6 +7790,37 @@ export const WatchLearnSection: React.FC = () => {
                     style={{ backgroundColor: 'var(--border-subtle, #333537)' }}
                     className="h-4 w-px mx-0.5 shrink-0"
                   />
+                  {activeVideo && !activeVideo.videoId.startsWith('local-') && (() => {
+                    const hasAiWordSync = cueWordRangesMap.size > 0;
+                    return (
+                      <button
+                        type="button"
+                        disabled={aiTranscribing}
+                        onClick={() => void handleAiTranscribe()}
+                        title={
+                          hasAiWordSync
+                            ? 'Sinkron AI aktif — klik untuk sinkron ulang'
+                            : 'Sinkronkan subtitle & kata dengan AI'
+                        }
+                        style={{
+                          backgroundColor:
+                            hasAiWordSync || aiTranscribing
+                              ? 'var(--accent-soft, rgba(168, 199, 250, 0.18))'
+                              : 'var(--accent-soft, rgba(168, 199, 250, 0.14))',
+                          color: 'var(--accent, #a8c7fa)',
+                          borderColor: 'var(--accent, #a8c7fa)',
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-xs font-medium cursor-pointer shrink-0 hover:opacity-90 transition disabled:opacity-60 touch-manipulation"
+                      >
+                        {aiTranscribing ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                        ) : (
+                          <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                        )}
+                        <span>{aiTranscribing ? 'Sync...' : 'Sync AI'}</span>
+                      </button>
+                    );
+                  })()}
                   <button
                     ref={fsSubTypoBtnRef}
                     type="button"
@@ -10391,10 +10433,10 @@ export const WatchLearnSection: React.FC = () => {
               borderColor: 'var(--border-subtle, var(--db-border, #333537))',
               color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
             }}
-            className="absolute z-[65] w-[316px] sm:w-[344px] overflow-y-auto overflow-x-hidden scrollbar-thin rounded-xl border shadow-2xl p-3 space-y-2.5 animate-scale-in"
+            className="absolute z-[65] w-[308px] sm:w-[332px] overflow-y-auto overflow-x-hidden scrollbar-thin rounded-xl border shadow-2xl p-3 space-y-2.5 animate-scale-in"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[12.5px] font-semibold">Pengaturan Fullscreen</span>
+              <span className="text-[12.5px] font-semibold">Pengaturan</span>
               <button
                 type="button"
                 onClick={() => {
@@ -10424,120 +10466,458 @@ export const WatchLearnSection: React.FC = () => {
               </button>
             </div>
 
-            {/* 1. Sinkronisasi Subtitle */}
+            {/* 4-Tab Underline Navigation */}
             <div
               style={{ borderColor: 'var(--border-subtle, #333537)' }}
-              className="border-t pt-2 space-y-1.5"
+              className="grid grid-cols-4 border-b"
+              role="tablist"
+              aria-label="Kategori pengaturan fullscreen"
             >
-              <div className="flex items-center justify-between gap-2 text-[11px]">
-                <span className="font-semibold">Sinkronisasi Subtitle</span>
-                <span
-                  className="tabular-nums shrink-0"
-                  style={{ color: 'var(--text-secondary, #c4c7c5)' }}
-                >
-                  Offset: {formatSubOffsetSec(subtitleOffsetSec)}
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => seekToSeconds(currentTimeSec - 3, isPlaying)}
-                  style={{ borderColor: 'var(--border-subtle, #333537)' }}
-                  className="px-2 py-1 rounded-md border text-[11px] font-medium hover:bg-[var(--bg-elevated,#282a2c)] cursor-pointer shrink-0"
-                >
-                  −3s
-                </button>
-                <button
-                  type="button"
-                  onClick={() => seekToSeconds(currentTimeSec + 3, isPlaying)}
-                  style={{ borderColor: 'var(--border-subtle, #333537)' }}
-                  className="px-2 py-1 rounded-md border text-[11px] font-medium hover:bg-[var(--bg-elevated,#282a2c)] cursor-pointer shrink-0"
-                >
-                  +3s
-                </button>
-                <button
-                  type="button"
-                  onClick={() => updateSubOffset(subtitleOffsetSec - 0.1)}
-                  style={{ borderColor: 'var(--border-subtle, #333537)' }}
-                  className="px-2 py-1 rounded-md border text-[11px] tabular-nums hover:bg-[var(--bg-elevated,#282a2c)] cursor-pointer shrink-0"
-                >
-                  −0.1s
-                </button>
-                <button
-                  type="button"
-                  onClick={() => updateSubOffset(subtitleOffsetSec + 0.05)}
-                  style={{ borderColor: 'var(--border-subtle, #333537)' }}
-                  className="px-2 py-1 rounded-md border text-[11px] tabular-nums hover:bg-[var(--bg-elevated,#282a2c)] cursor-pointer shrink-0"
-                >
-                  +0.05s
-                </button>
-                <button
-                  type="button"
-                  onClick={() => updateSubOffset(subtitleOffsetSec + 0.1)}
-                  style={{ borderColor: 'var(--border-subtle, #333537)' }}
-                  className="px-2 py-1 rounded-md border text-[11px] tabular-nums hover:bg-[var(--bg-elevated,#282a2c)] cursor-pointer shrink-0"
-                >
-                  +0.1s
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    updateSubOffset(0);
-                    updateWordOffset(0);
-                  }}
-                  style={{ color: 'var(--accent, #a8c7fa)' }}
-                  className="ml-auto px-1.5 py-1 text-[11px] font-medium hover:underline cursor-pointer shrink-0"
-                >
-                  Reset offset
-                </button>
-              </div>
-              <input
-                type="range"
-                aria-label="Offset sinkronisasi subtitle"
-                min={-5}
-                max={5}
-                step={0.05}
-                value={Math.max(-5, Math.min(5, subtitleOffsetSec))}
-                onChange={(e) => updateSubOffset(Number(e.target.value))}
-                style={{ accentColor: 'var(--accent, #a8c7fa)' }}
-                className="w-full db-range cursor-pointer"
-              />
+              {(
+                [
+                  { id: 'umum', label: 'Umum' },
+                  { id: 'warna', label: 'Warna' },
+                  { id: 'kamus', label: 'Kamus' },
+                  { id: 'masker', label: 'Masker' },
+                ] as const
+              ).map((tab) => {
+                const active = fsSettingsTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setFsSettingsTab(tab.id)}
+                    style={{
+                      color: active
+                        ? 'var(--accent, #a8c7fa)'
+                        : 'var(--text-secondary, #c4c7c5)',
+                      borderColor: active ? 'var(--accent, #a8c7fa)' : 'transparent',
+                    }}
+                    className="pb-2 text-[11.5px] font-medium text-center border-b-2 -mb-px cursor-pointer transition hover:opacity-90"
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
             </div>
 
-            {/* 2. Teks & Baca */}
-            <div
-              style={{ borderColor: 'var(--border-subtle, #333537)' }}
-              className="border-t pt-2 space-y-2"
-            >
-              <div className="text-[11px] font-semibold">Teks &amp; Baca</div>
-              <div className="space-y-1.5">
-                {(
-                  [
-                    { key: 'showFurigana', label: 'Furigana', checked: prefs.showFurigana },
-                    { key: 'showTranslation', label: 'Sub Indo', checked: prefs.showTranslation },
-                    { key: 'pauseOnWordClick', label: 'Jeda saat lookup', checked: prefs.pauseOnWordClick },
-                    { key: 'pausePerSentence', label: 'Jeda / Baris', checked: prefs.pausePerSentence },
-                  ] as const
-                ).map((item) => (
+            {/* Tab: Umum */}
+            {fsSettingsTab === 'umum' && (
+              <div className="space-y-3 pt-0.5">
+                {activeVideo && !activeVideo.videoId.startsWith('local-') && (() => {
+                  const hasAiWordSync = cueWordRangesMap.size > 0;
+                  return (
+                    <button
+                      type="button"
+                      disabled={aiTranscribing}
+                      onClick={() => void handleAiTranscribe()}
+                      style={{
+                        backgroundColor: 'var(--accent-soft, rgba(168, 199, 250, 0.14))',
+                        color: 'var(--accent, #a8c7fa)',
+                        borderColor: 'var(--accent, #a8c7fa)',
+                      }}
+                      className="w-full py-1.5 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-90 transition disabled:opacity-60"
+                    >
+                      {aiTranscribing ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                      ) : (
+                        <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                      )}
+                      <span>
+                        {aiTranscribing
+                          ? 'Menyinkronkan AI...'
+                          : 'Sinkron AI Subtitle'}
+                      </span>
+                      {hasAiWordSync && !aiTranscribing && (
+                        <span
+                          style={{
+                            backgroundColor: 'var(--accent, #a8c7fa)',
+                            color: 'var(--accent-on, #062e6f)',
+                          }}
+                          className="ml-1 px-1.5 py-0.5 rounded text-[10px] font-semibold leading-none"
+                        >
+                          Aktif
+                        </span>
+                      )}
+                    </button>
+                  );
+                })()}
+
+                {/* Offset Subtitle */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="font-medium" style={{ color: 'var(--text-secondary, #c4c7c5)' }}>
+                      Offset Subtitle
+                    </span>
+                    <span className="tabular-nums font-medium shrink-0">
+                      {formatSubOffsetSec(subtitleOffsetSec)}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => updateSubOffset(subtitleOffsetSec - 0.1)}
+                      style={{ borderColor: 'var(--border-subtle, #333537)' }}
+                      className="px-2 py-1 rounded-md border text-[11px] tabular-nums hover:bg-[var(--bg-elevated,#282a2c)] cursor-pointer shrink-0"
+                    >
+                      −0.1
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateSubOffset(subtitleOffsetSec + 0.05)}
+                      style={{ borderColor: 'var(--border-subtle, #333537)' }}
+                      className="px-2 py-1 rounded-md border text-[11px] tabular-nums hover:bg-[var(--bg-elevated,#282a2c)] cursor-pointer shrink-0"
+                    >
+                      +0.05
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateSubOffset(subtitleOffsetSec + 0.1)}
+                      style={{ borderColor: 'var(--border-subtle, #333537)' }}
+                      className="px-2 py-1 rounded-md border text-[11px] tabular-nums hover:bg-[var(--bg-elevated,#282a2c)] cursor-pointer shrink-0"
+                    >
+                      +0.1
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updateSubOffset(0);
+                        updateWordOffset(0);
+                      }}
+                      style={{ color: 'var(--accent, #a8c7fa)' }}
+                      className="ml-auto px-1.5 py-1 text-[11px] font-medium hover:underline cursor-pointer shrink-0"
+                    >
+                      Reset
+                    </button>
+                  </div>
+                  <input
+                    type="range"
+                    aria-label="Offset sinkronisasi subtitle"
+                    min={-5}
+                    max={5}
+                    step={0.05}
+                    value={Math.max(-5, Math.min(5, subtitleOffsetSec))}
+                    onChange={(e) => updateSubOffset(Number(e.target.value))}
+                    style={{ accentColor: 'var(--accent, #a8c7fa)' }}
+                    className="w-full db-range cursor-pointer"
+                  />
+                </div>
+
+                {/* Posisi Subtitle */}
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-3 text-[11px]">
+                    <span className="font-medium" style={{ color: 'var(--text-secondary, #c4c7c5)' }}>
+                      Posisi subtitle
+                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {prefs.subtitleBottomOffsetPx !==
+                        DEFAULT_WATCH_PREFS.subtitleBottomOffsetPx && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updatePrefs({
+                              subtitleBottomOffsetPx:
+                                DEFAULT_WATCH_PREFS.subtitleBottomOffsetPx,
+                            })
+                          }
+                          style={{ color: 'var(--accent, #a8c7fa)' }}
+                          className="text-[10.5px] font-medium hover:underline cursor-pointer"
+                        >
+                          Reset
+                        </button>
+                      )}
+                      <span className="tabular-nums font-medium">
+                        {prefs.subtitleBottomOffsetPx}px
+                      </span>
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    aria-label="Posisi vertikal subtitle"
+                    min={16}
+                    max={320}
+                    step={4}
+                    value={prefs.subtitleBottomOffsetPx}
+                    onChange={(e) =>
+                      updatePrefs({
+                        subtitleBottomOffsetPx: Math.round(Number(e.target.value)),
+                      })
+                    }
+                    style={{ accentColor: 'var(--accent, #a8c7fa)' }}
+                    className="w-full db-range cursor-pointer"
+                  />
+                </div>
+
+                {/* 4 Compact Switches */}
+                <div
+                  style={{ borderColor: 'var(--border-subtle, #333537)' }}
+                  className="border-t pt-2 space-y-1.5"
+                >
+                  {(
+                    [
+                      { key: 'showFurigana', label: 'Furigana', checked: prefs.showFurigana },
+                      { key: 'showTranslation', label: 'Sub Indo', checked: prefs.showTranslation },
+                      { key: 'pauseOnWordClick', label: 'Jeda saat lookup', checked: prefs.pauseOnWordClick },
+                      { key: 'pausePerSentence', label: 'Jeda / Baris', checked: prefs.pausePerSentence },
+                    ] as const
+                  ).map((item) => (
+                    <button
+                      key={item.key}
+                      type="button"
+                      role="switch"
+                      aria-checked={item.checked}
+                      onClick={() =>
+                        updatePrefs({ [item.key]: !item.checked } as Partial<WatchLearnPrefs>)
+                      }
+                      className="w-full flex items-center justify-between gap-3 py-0.5 text-xs cursor-pointer"
+                    >
+                      <span
+                        className="min-w-0 flex-1 text-left"
+                        style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                      >
+                        {item.label}
+                      </span>
+                      <span
+                        style={{
+                          backgroundColor: item.checked
+                            ? 'var(--accent, #a8c7fa)'
+                            : 'var(--bg-elevated, #282a2c)',
+                        }}
+                        className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
+                      >
+                        <span
+                          style={{
+                            backgroundColor: item.checked
+                              ? 'var(--accent-on, #062e6f)'
+                              : 'var(--text-muted, #9aa0a6)',
+                          }}
+                          className={`inline-block h-3.5 w-3.5 rounded-full transition-transform ${
+                            item.checked ? 'translate-x-4.5' : 'translate-x-1'
+                          }`}
+                        />
+                      </span>
+                    </button>
+                  ))}
+                </div>
+
+                {/* Kecepatan */}
+                <div
+                  style={{ borderColor: 'var(--border-subtle, #333537)' }}
+                  className="border-t pt-2 flex items-center justify-between gap-2"
+                >
+                  <span
+                    className="text-[11px] font-medium shrink-0"
+                    style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                  >
+                    Kecepatan
+                  </span>
+                  <div className="flex items-center justify-end gap-1">
+                    {[0.5, 0.75, 1, 1.25, 1.5, 2].map((rate) => {
+                      const active = Math.abs(prefs.playbackRate - rate) < 0.01;
+                      return (
+                        <button
+                          key={rate}
+                          type="button"
+                          onClick={() => setPlaybackRate(rate)}
+                          style={{
+                            backgroundColor: active
+                              ? 'var(--accent-soft, rgba(168, 199, 250, 0.14))'
+                              : 'transparent',
+                            borderColor: active
+                              ? 'var(--accent, #a8c7fa)'
+                              : 'var(--border-subtle, #333537)',
+                            color: active
+                              ? 'var(--accent, #a8c7fa)'
+                              : 'var(--text-primary, #e3e3e3)',
+                          }}
+                          className="px-1.5 py-0.5 rounded-md border text-[10.5px] font-medium tabular-nums cursor-pointer"
+                        >
+                          {rate}×
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Tab: Warna */}
+            {fsSettingsTab === 'warna' && (
+              <div className="space-y-3 pt-0.5">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={prefs.highlightActiveReading}
+                  onClick={() =>
+                    updatePrefs({ highlightActiveReading: !prefs.highlightActiveReading })
+                  }
+                  className="w-full flex items-center justify-between gap-3 py-0.5 text-xs cursor-pointer"
+                >
+                  <span
+                    className="min-w-0 flex-1 text-left"
+                    style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                  >
+                    Warnai Aktif
+                  </span>
+                  <span
+                    style={{
+                      backgroundColor: prefs.highlightActiveReading
+                        ? 'var(--accent, #a8c7fa)'
+                        : 'var(--bg-elevated, #282a2c)',
+                    }}
+                    className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
+                  >
+                    <span
+                      style={{
+                        backgroundColor: prefs.highlightActiveReading
+                          ? 'var(--accent-on, #062e6f)'
+                          : 'var(--text-muted, #9aa0a6)',
+                      }}
+                      className={`inline-block h-3.5 w-3.5 rounded-full transition-transform ${
+                        prefs.highlightActiveReading ? 'translate-x-4.5' : 'translate-x-1'
+                      }`}
+                    />
+                  </span>
+                </button>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className="text-[11px] font-medium shrink-0"
+                    style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                  >
+                    Highlight
+                  </span>
+                  <div className="flex items-center gap-1.5 justify-end">
+                    {HIGHLIGHT_COLOR_PRESETS.map((c) => {
+                      const active = prefs.activeHighlightColor.toLowerCase() === c.hex;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          title={c.label}
+                          aria-label={`Warna highlight ${c.label}`}
+                          onClick={() =>
+                            updatePrefs({
+                              highlightActiveReading: true,
+                              activeHighlightColor: c.hex,
+                            })
+                          }
+                          style={{ backgroundColor: c.hex }}
+                          className={`w-5 h-5 rounded-full cursor-pointer transition border border-black/25 ${
+                            active
+                              ? 'ring-2 ring-white ring-offset-1 ring-offset-[#1e1f20]'
+                              : 'opacity-80 hover:opacity-100'
+                          }`}
+                        />
+                      );
+                    })}
+                    <input
+                      type="color"
+                      aria-label="Warna highlight kustom"
+                      value={prefs.activeHighlightColor}
+                      onChange={(e) =>
+                        updatePrefs({
+                          highlightActiveReading: true,
+                          activeHighlightColor: e.target.value,
+                        })
+                      }
+                      className="w-5 h-5 rounded border border-[#333537] bg-transparent cursor-pointer"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className="text-[11px] font-medium shrink-0"
+                    style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                  >
+                    Teks subtitle
+                  </span>
+                  <div className="flex items-center gap-1.5 justify-end">
+                    {SUBTITLE_TEXT_COLOR_PRESETS.map((c) => {
+                      const active =
+                        prefs.subtitleTextColor.toLowerCase() === c.value.toLowerCase();
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          title={c.label}
+                          aria-label={`Warna teks ${c.label}`}
+                          onClick={() => updatePrefs({ subtitleTextColor: c.value })}
+                          style={{
+                            backgroundColor: c.swatch,
+                            color: '#111',
+                          }}
+                          className={`w-5 h-5 rounded-full cursor-pointer transition border border-black/25 inline-flex items-center justify-center text-[9px] font-bold ${
+                            active
+                              ? 'ring-2 ring-white ring-offset-1 ring-offset-[#1e1f20]'
+                              : 'opacity-80 hover:opacity-100'
+                          }`}
+                        >
+                          {c.id === 'auto' ? 'A' : ''}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className="text-[11px] font-medium shrink-0"
+                    style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                  >
+                    Furigana
+                  </span>
+                  <div className="flex items-center gap-1.5 justify-end">
+                    {SUBTITLE_FURIGANA_COLOR_PRESETS.map((c) => {
+                      const active =
+                        prefs.subtitleFuriganaColor.toLowerCase() === c.value.toLowerCase();
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          title={c.label}
+                          aria-label={`Warna furigana ${c.label}`}
+                          onClick={() => updatePrefs({ subtitleFuriganaColor: c.value })}
+                          style={{
+                            backgroundColor: c.swatch,
+                            color: '#111',
+                          }}
+                          className={`w-5 h-5 rounded-full cursor-pointer transition border border-black/25 inline-flex items-center justify-center text-[9px] font-bold ${
+                            active
+                              ? 'ring-2 ring-white ring-offset-1 ring-offset-[#1e1f20]'
+                              : 'opacity-80 hover:opacity-100'
+                          }`}
+                        >
+                          {c.id === 'auto' ? 'A' : ''}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div
+                  style={{ borderColor: 'var(--border-subtle, #333537)' }}
+                  className="border-t pt-2 space-y-2"
+                >
                   <button
-                    key={item.key}
                     type="button"
                     role="switch"
-                    aria-checked={item.checked}
-                    onClick={() =>
-                      updatePrefs({ [item.key]: !item.checked } as Partial<WatchLearnPrefs>)
-                    }
+                    aria-checked={prefs.subtitleOverlayBackground}
+                    onClick={() => toggleSubtitleBg(!prefs.subtitleOverlayBackground)}
                     className="w-full flex items-center justify-between gap-3 py-0.5 text-xs cursor-pointer"
                   >
                     <span
                       className="min-w-0 flex-1 text-left"
                       style={{ color: 'var(--text-secondary, #c4c7c5)' }}
                     >
-                      {item.label}
+                      Latar subtitle
                     </span>
                     <span
                       style={{
-                        backgroundColor: item.checked
+                        backgroundColor: prefs.subtitleOverlayBackground
                           ? 'var(--accent, #a8c7fa)'
                           : 'var(--bg-elevated, #282a2c)',
                       }}
@@ -10545,33 +10925,287 @@ export const WatchLearnSection: React.FC = () => {
                     >
                       <span
                         style={{
-                          backgroundColor: item.checked
+                          backgroundColor: prefs.subtitleOverlayBackground
                             ? 'var(--accent-on, #062e6f)'
                             : 'var(--text-muted, #9aa0a6)',
                         }}
                         className={`inline-block h-3.5 w-3.5 rounded-full transition-transform ${
-                          item.checked ? 'translate-x-4.5' : 'translate-x-1'
+                          prefs.subtitleOverlayBackground ? 'translate-x-4.5' : 'translate-x-1'
                         }`}
                       />
                     </span>
                   </button>
-                ))}
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-3 text-[11px]">
+                      <span
+                        className="min-w-0 flex-1"
+                        style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                      >
+                        Opasitas latar
+                      </span>
+                      <span className="tabular-nums font-medium shrink-0">
+                        {effectiveSubBgOpacity}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      aria-label="Opasitas latar subtitle"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={effectiveSubBgOpacity}
+                      onChange={(e) => setSubtitleBgOpacity(Number(e.target.value))}
+                      style={{ accentColor: 'var(--accent, #a8c7fa)' }}
+                      className="w-full db-range cursor-pointer"
+                    />
+                  </div>
+                </div>
               </div>
-              <div className="flex items-center justify-between gap-2 pt-0.5">
-                <span
-                  className="text-[11px] shrink-0"
-                  style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+            )}
+
+            {/* Tab: Kamus */}
+            {fsSettingsTab === 'kamus' && (
+              <div className="space-y-3 pt-0.5">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className="text-[11px] font-medium"
+                      style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                    >
+                      Posisi
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleUpdateDictPrefs({
+                          ...dictPrefs,
+                          popup: {
+                            ...dictPrefs.popup,
+                            positionMode: DEFAULT_DICT_POPUP_PREFS.positionMode,
+                            widthPx: DEFAULT_DICT_POPUP_PREFS.widthPx,
+                            heightPx: DEFAULT_DICT_POPUP_PREFS.heightPx,
+                            customLeftPct: DEFAULT_DICT_POPUP_PREFS.customLeftPct,
+                            customTopPct: DEFAULT_DICT_POPUP_PREFS.customTopPct,
+                          },
+                        })
+                      }
+                      style={{ color: 'var(--accent, #a8c7fa)' }}
+                      className="text-[10.5px] font-medium hover:underline cursor-pointer shrink-0"
+                    >
+                      Reset
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {(
+                      [
+                        { id: 'auto', label: 'Auto Track' },
+                        { id: 'top-left', label: 'Kiri Atas' },
+                        { id: 'top-right', label: 'Kanan Atas' },
+                        { id: 'bottom-left', label: 'Kiri Bawah' },
+                        { id: 'bottom-right', label: 'Kanan Bawah' },
+                        { id: 'custom', label: 'Bebas' },
+                      ] as Array<{ id: DictPopupPositionMode; label: string }>
+                    ).map((opt) => {
+                      const active = dictPrefs.popup.positionMode === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            handleUpdateDictPrefs({
+                              ...dictPrefs,
+                              popup: { ...dictPrefs.popup, positionMode: opt.id },
+                            })
+                          }
+                          style={{
+                            backgroundColor: active
+                              ? 'var(--accent-soft, rgba(168, 199, 250, 0.14))'
+                              : 'transparent',
+                            borderColor: active
+                              ? 'var(--accent, #a8c7fa)'
+                              : 'var(--border-subtle, #333537)',
+                            color: active
+                              ? 'var(--accent, #a8c7fa)'
+                              : 'var(--text-primary, #e3e3e3)',
+                          }}
+                          className="px-1.5 py-1.5 rounded-lg border text-[10.5px] font-medium text-center leading-tight cursor-pointer transition"
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-3 text-[11px]">
+                    <span
+                      className="min-w-0 flex-1"
+                      style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                    >
+                      Lebar popup
+                    </span>
+                    <span className="tabular-nums font-medium shrink-0">
+                      {dictPrefs.popup.widthPx}px
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    aria-label="Lebar popup kamus"
+                    min={240}
+                    max={760}
+                    step={10}
+                    value={dictPrefs.popup.widthPx}
+                    onChange={(e) =>
+                      handleUpdateDictPrefs({
+                        ...dictPrefs,
+                        popup: {
+                          ...dictPrefs.popup,
+                          widthPx: Number(e.target.value),
+                        },
+                      })
+                    }
+                    style={{ accentColor: 'var(--accent, #a8c7fa)' }}
+                    className="w-full db-range cursor-pointer"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-3 text-[11px]">
+                    <span
+                      className="min-w-0 flex-1"
+                      style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                    >
+                      Tinggi maksimum
+                    </span>
+                    <span className="tabular-nums font-medium shrink-0">
+                      {dictPrefs.popup.heightPx}px
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    aria-label="Tinggi maksimum popup kamus"
+                    min={160}
+                    max={800}
+                    step={10}
+                    value={dictPrefs.popup.heightPx}
+                    onChange={(e) =>
+                      handleUpdateDictPrefs({
+                        ...dictPrefs,
+                        popup: {
+                          ...dictPrefs.popup,
+                          heightPx: Number(e.target.value),
+                        },
+                      })
+                    }
+                    style={{ accentColor: 'var(--accent, #a8c7fa)' }}
+                    className="w-full db-range cursor-pointer"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Tab: Masker */}
+            {fsSettingsTab === 'masker' && (
+              <div className="space-y-2.5 pt-0.5">
+                <div className="grid grid-cols-3 gap-1">
+                  {(
+                    [
+                      {
+                        id: 'overlay',
+                        label: 'Overlay',
+                        active: prefs.subtitleOverlayOnVideo,
+                        onToggle: () =>
+                          updatePrefs({
+                            subtitleOverlayOnVideo: !prefs.subtitleOverlayOnVideo,
+                          }),
+                      },
+                      {
+                        id: 'mask',
+                        label: 'Masker',
+                        active: prefs.subtitleMaskEnabled,
+                        onToggle: () => {
+                          const next = !prefs.subtitleMaskEnabled;
+                          updatePrefs({ subtitleMaskEnabled: next });
+                          if (!next && maskEditing) setMaskEditing(false);
+                        },
+                      },
+                      {
+                        id: 'sub',
+                        label: 'Sub',
+                        active: !prefs.hideSubtitle,
+                        onToggle: () =>
+                          updatePrefs({ hideSubtitle: !prefs.hideSubtitle }),
+                      },
+                    ] as const
+                  ).map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      aria-pressed={item.active}
+                      onClick={item.onToggle}
+                      style={{
+                        backgroundColor: item.active
+                          ? 'var(--accent-soft, rgba(168, 199, 250, 0.14))'
+                          : 'transparent',
+                        borderColor: item.active
+                          ? 'var(--accent, #a8c7fa)'
+                          : 'var(--border-subtle, #333537)',
+                        color: item.active
+                          ? 'var(--accent, #a8c7fa)'
+                          : 'var(--text-primary, #e3e3e3)',
+                      }}
+                      className="px-2 py-1.5 rounded-lg border text-[11px] font-medium cursor-pointer transition"
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  disabled={detectingHardsub}
+                  onClick={() => void handleAutoDetectHardsub()}
+                  style={{
+                    backgroundColor: 'var(--accent-soft, rgba(168, 199, 250, 0.14))',
+                    color: 'var(--accent, #a8c7fa)',
+                    borderColor: 'var(--accent, #a8c7fa)',
+                  }}
+                  className="w-full py-1.5 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-90 transition disabled:opacity-60"
                 >
-                  Kecepatan
-                </span>
-                <div className="flex flex-wrap items-center justify-end gap-1">
-                  {[0.5, 0.75, 1, 1.25, 1.5, 2].map((rate) => {
-                    const active = Math.abs(prefs.playbackRate - rate) < 0.01;
+                  {detectingHardsub ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                  ) : (
+                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span>
+                    {detectingHardsub ? 'Mendeteksi...' : 'Deteksi otomatis (AI)'}
+                  </span>
+                </button>
+
+                {hardsubStatusMsg && (
+                  <div
+                    className="text-[11px] text-center"
+                    style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                  >
+                    {hardsubStatusMsg}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-1">
+                  {WATCH_MASK_PRESETS.map((preset) => {
+                    const mr = prefs.subtitleMaskRect;
+                    const active =
+                      Math.abs(mr.left - preset.rect.left) < 0.02 &&
+                      Math.abs(mr.top - preset.rect.top) < 0.02 &&
+                      Math.abs(mr.width - preset.rect.width) < 0.02 &&
+                      Math.abs(mr.height - preset.rect.height) < 0.02;
                     return (
                       <button
-                        key={rate}
+                        key={preset.id}
                         type="button"
-                        onClick={() => setPlaybackRate(rate)}
+                        onClick={() => applyAndSaveMask(preset.rect)}
                         style={{
                           backgroundColor: active
                             ? 'var(--accent-soft, rgba(168, 199, 250, 0.14))'
@@ -10583,605 +11217,75 @@ export const WatchLearnSection: React.FC = () => {
                             ? 'var(--accent, #a8c7fa)'
                             : 'var(--text-primary, #e3e3e3)',
                         }}
-                        className="px-1.5 py-0.5 rounded-md border text-[10.5px] font-medium tabular-nums cursor-pointer"
+                        className="px-1.5 py-1.5 rounded-lg border text-[10.5px] font-medium text-center cursor-pointer transition"
                       >
-                        {rate}×
+                        {preset.label}
                       </button>
                     );
                   })}
                 </div>
-              </div>
-            </div>
 
-            {/* 3. Warna & Highlight */}
-            <div
-              style={{ borderColor: 'var(--border-subtle, #333537)' }}
-              className="border-t pt-2 space-y-2"
-            >
-              <div className="text-[11px] font-semibold">Warna &amp; Highlight</div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={prefs.highlightActiveReading}
-                onClick={() =>
-                  updatePrefs({ highlightActiveReading: !prefs.highlightActiveReading })
-                }
-                className="w-full flex items-center justify-between gap-3 py-0.5 text-xs cursor-pointer"
-              >
-                <span
-                  className="min-w-0 flex-1 text-left"
-                  style={{ color: 'var(--text-secondary, #c4c7c5)' }}
-                >
-                  Warnai Aktif
-                </span>
-                <span
-                  style={{
-                    backgroundColor: prefs.highlightActiveReading
-                      ? 'var(--accent, #a8c7fa)'
-                      : 'var(--bg-elevated, #282a2c)',
-                  }}
-                  className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
-                >
-                  <span
-                    style={{
-                      backgroundColor: prefs.highlightActiveReading
-                        ? 'var(--accent-on, #062e6f)'
-                        : 'var(--text-muted, #9aa0a6)',
-                    }}
-                    className={`inline-block h-3.5 w-3.5 rounded-full transition-transform ${
-                      prefs.highlightActiveReading ? 'translate-x-4.5' : 'translate-x-1'
-                    }`}
-                  />
-                </span>
-              </button>
-
-              <div className="flex items-center justify-between gap-2">
-                <span
-                  className="text-[11px] shrink-0"
-                  style={{ color: 'var(--text-secondary, #c4c7c5)' }}
-                >
-                  Highlight
-                </span>
-                <div className="flex items-center gap-1.5 flex-wrap justify-end">
-                  {HIGHLIGHT_COLOR_PRESETS.map((c) => {
-                    const active = prefs.activeHighlightColor.toLowerCase() === c.hex;
-                    return (
-                      <button
-                        key={c.id}
-                        type="button"
-                        title={c.label}
-                        onClick={() =>
-                          updatePrefs({
-                            highlightActiveReading: true,
-                            activeHighlightColor: c.hex,
-                          })
-                        }
-                        style={{ backgroundColor: c.hex }}
-                        className={`w-4 h-4 rounded-full cursor-pointer transition ${
-                          active ? 'ring-2 ring-white ring-offset-1 ring-offset-[#1e1f20]' : 'opacity-80 hover:opacity-100'
-                        }`}
-                      />
-                    );
-                  })}
-                  <input
-                    type="color"
-                    aria-label="Warna highlight kustom"
-                    value={prefs.activeHighlightColor}
-                    onChange={(e) =>
-                      updatePrefs({
-                        highlightActiveReading: true,
-                        activeHighlightColor: e.target.value,
-                      })
-                    }
-                    className="w-5 h-4 rounded border border-[#333537] bg-transparent cursor-pointer"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between gap-2">
-                <span
-                  className="text-[11px] shrink-0"
-                  style={{ color: 'var(--text-secondary, #c4c7c5)' }}
-                >
-                  Teks subtitle
-                </span>
-                <div className="flex items-center gap-1 flex-wrap justify-end">
-                  {SUBTITLE_TEXT_COLOR_PRESETS.map((c) => {
-                    const active = prefs.subtitleTextColor.toLowerCase() === c.value.toLowerCase();
-                    return (
-                      <button
-                        key={c.id}
-                        type="button"
-                        title={c.label}
-                        onClick={() => updatePrefs({ subtitleTextColor: c.value })}
-                        style={{
-                          backgroundColor: active
-                            ? 'var(--accent-soft, rgba(168, 199, 250, 0.14))'
-                            : 'transparent',
-                          borderColor: active
-                            ? 'var(--accent, #a8c7fa)'
-                            : 'var(--border-subtle, #333537)',
-                        }}
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[10.5px] cursor-pointer"
-                      >
-                        <span
-                          className="w-2.5 h-2.5 rounded-full border border-black/30"
-                          style={{ backgroundColor: c.swatch }}
-                        />
-                        <span>{c.id === 'auto' ? 'Auto' : c.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between gap-2">
-                <span
-                  className="text-[11px] shrink-0"
-                  style={{ color: 'var(--text-secondary, #c4c7c5)' }}
-                >
-                  Furigana
-                </span>
-                <div className="flex items-center gap-1 flex-wrap justify-end">
-                  {SUBTITLE_FURIGANA_COLOR_PRESETS.map((c) => {
-                    const active =
-                      prefs.subtitleFuriganaColor.toLowerCase() === c.value.toLowerCase();
-                    return (
-                      <button
-                        key={c.id}
-                        type="button"
-                        title={c.label}
-                        onClick={() => updatePrefs({ subtitleFuriganaColor: c.value })}
-                        style={{
-                          backgroundColor: active
-                            ? 'var(--accent-soft, rgba(168, 199, 250, 0.14))'
-                            : 'transparent',
-                          borderColor: active
-                            ? 'var(--accent, #a8c7fa)'
-                            : 'var(--border-subtle, #333537)',
-                        }}
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[10.5px] cursor-pointer"
-                      >
-                        <span
-                          className="w-2.5 h-2.5 rounded-full border border-black/30"
-                          style={{ backgroundColor: c.swatch }}
-                        />
-                        <span>{c.id === 'auto' ? 'Auto' : c.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <button
-                type="button"
-                role="switch"
-                aria-checked={prefs.subtitleOverlayBackground}
-                onClick={() => toggleSubtitleBg(!prefs.subtitleOverlayBackground)}
-                className="w-full flex items-center justify-between gap-3 py-0.5 text-xs cursor-pointer"
-              >
-                <span
-                  className="min-w-0 flex-1 text-left"
-                  style={{ color: 'var(--text-secondary, #c4c7c5)' }}
-                >
-                  Latar subtitle
-                </span>
-                <span
-                  style={{
-                    backgroundColor: prefs.subtitleOverlayBackground
-                      ? 'var(--accent, #a8c7fa)'
-                      : 'var(--bg-elevated, #282a2c)',
-                  }}
-                  className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
-                >
-                  <span
-                    style={{
-                      backgroundColor: prefs.subtitleOverlayBackground
-                        ? 'var(--accent-on, #062e6f)'
-                        : 'var(--text-muted, #9aa0a6)',
-                    }}
-                    className={`inline-block h-3.5 w-3.5 rounded-full transition-transform ${
-                      prefs.subtitleOverlayBackground ? 'translate-x-4.5' : 'translate-x-1'
-                    }`}
-                  />
-                </span>
-              </button>
-
-              <div className="space-y-1">
-                <div className="flex items-center justify-between gap-3 text-[11px]">
-                  <span
-                    className="min-w-0 flex-1"
-                    style={{ color: 'var(--text-secondary, #c4c7c5)' }}
-                  >
-                    Opasitas latar subtitle
-                  </span>
-                  <span className="tabular-nums font-medium shrink-0">
-                    {effectiveSubBgOpacity}%
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  aria-label="Opasitas latar subtitle"
-                  min={0}
-                  max={100}
-                  step={5}
-                  value={effectiveSubBgOpacity}
-                  onChange={(e) => setSubtitleBgOpacity(Number(e.target.value))}
-                  style={{ accentColor: 'var(--accent, #a8c7fa)' }}
-                  className="w-full db-range cursor-pointer"
-                />
-              </div>
-            </div>
-
-            {/* 4. Posisi Subtitle */}
-            <div
-              style={{ borderColor: 'var(--border-subtle, #333537)' }}
-              className="border-t pt-2 space-y-1"
-            >
-              <div className="flex items-center justify-between gap-3 text-[11px]">
-                <span
-                  className="min-w-0 flex-1"
-                  style={{ color: 'var(--text-secondary, #c4c7c5)' }}
-                >
-                  Posisi subtitle
-                </span>
-                <div className="flex items-center gap-2 shrink-0">
-                  {prefs.subtitleBottomOffsetPx !==
-                    DEFAULT_WATCH_PREFS.subtitleBottomOffsetPx && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updatePrefs({
-                          subtitleBottomOffsetPx:
-                            DEFAULT_WATCH_PREFS.subtitleBottomOffsetPx,
-                        })
-                      }
-                      style={{ color: 'var(--accent, #a8c7fa)' }}
-                      className="text-[10.5px] font-medium hover:underline cursor-pointer"
-                    >
-                      Reset
-                    </button>
-                  )}
-                  <span className="tabular-nums font-medium">
-                    {prefs.subtitleBottomOffsetPx}px
-                  </span>
-                </div>
-              </div>
-              <input
-                type="range"
-                aria-label="Posisi vertikal subtitle"
-                min={16}
-                max={320}
-                step={4}
-                value={prefs.subtitleBottomOffsetPx}
-                onChange={(e) =>
-                  updatePrefs({
-                    subtitleBottomOffsetPx: Math.round(Number(e.target.value)),
-                  })
-                }
-                style={{ accentColor: 'var(--accent, #a8c7fa)' }}
-                className="w-full db-range cursor-pointer"
-              />
-            </div>
-
-            {/* 5. Popup Kamus */}
-            <div
-              style={{ borderColor: 'var(--border-subtle, #333537)' }}
-              className="border-t pt-2 space-y-2"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold">Popup Kamus</span>
                 <button
                   type="button"
-                  onClick={() =>
-                    handleUpdateDictPrefs({
-                      ...dictPrefs,
-                      popup: {
-                        ...dictPrefs.popup,
-                        positionMode: DEFAULT_DICT_POPUP_PREFS.positionMode,
-                        widthPx: DEFAULT_DICT_POPUP_PREFS.widthPx,
-                        heightPx: DEFAULT_DICT_POPUP_PREFS.heightPx,
-                        customLeftPct: DEFAULT_DICT_POPUP_PREFS.customLeftPct,
-                        customTopPct: DEFAULT_DICT_POPUP_PREFS.customTopPct,
-                      },
-                    })
-                  }
-                  style={{ color: 'var(--accent, #a8c7fa)' }}
-                  className="text-[10.5px] font-medium hover:underline cursor-pointer shrink-0"
-                >
-                  Reset
-                </button>
-              </div>
-              <div className="grid grid-cols-3 gap-1">
-                {(
-                  [
-                    { id: 'auto', label: 'Auto Track' },
-                    { id: 'top-left', label: 'Kiri Atas' },
-                    { id: 'top-right', label: 'Kanan Atas' },
-                    { id: 'bottom-left', label: 'Kiri Bawah' },
-                    { id: 'bottom-right', label: 'Kanan Bawah' },
-                    { id: 'custom', label: 'Bebas' },
-                  ] as Array<{ id: DictPopupPositionMode; label: string }>
-                ).map((opt) => {
-                  const active = dictPrefs.popup.positionMode === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() =>
-                        handleUpdateDictPrefs({
-                          ...dictPrefs,
-                          popup: { ...dictPrefs.popup, positionMode: opt.id },
-                        })
-                      }
-                      style={{
-                        backgroundColor: active
-                          ? 'var(--accent-soft, rgba(168, 199, 250, 0.14))'
-                          : 'transparent',
-                        borderColor: active
-                          ? 'var(--accent, #a8c7fa)'
-                          : 'var(--border-subtle, #333537)',
-                        color: active
-                          ? 'var(--accent, #a8c7fa)'
-                          : 'var(--text-primary, #e3e3e3)',
-                      }}
-                      className="px-1.5 py-1 rounded-lg border text-[10.5px] font-medium text-center leading-tight cursor-pointer transition"
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="space-y-1">
-                <div className="flex items-center justify-between gap-3 text-[11px]">
-                  <span
-                    className="min-w-0 flex-1"
-                    style={{ color: 'var(--text-secondary, #c4c7c5)' }}
-                  >
-                    Lebar popup
-                  </span>
-                  <span className="tabular-nums font-medium shrink-0">
-                    {dictPrefs.popup.widthPx}px
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  aria-label="Lebar popup kamus"
-                  min={240}
-                  max={760}
-                  step={10}
-                  value={dictPrefs.popup.widthPx}
-                  onChange={(e) =>
-                    handleUpdateDictPrefs({
-                      ...dictPrefs,
-                      popup: {
-                        ...dictPrefs.popup,
-                        widthPx: Number(e.target.value),
-                      },
-                    })
-                  }
-                  style={{ accentColor: 'var(--accent, #a8c7fa)' }}
-                  className="w-full db-range cursor-pointer"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <div className="flex items-center justify-between gap-3 text-[11px]">
-                  <span
-                    className="min-w-0 flex-1"
-                    style={{ color: 'var(--text-secondary, #c4c7c5)' }}
-                  >
-                    Tinggi maksimum
-                  </span>
-                  <span className="tabular-nums font-medium shrink-0">
-                    {dictPrefs.popup.heightPx}px
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  aria-label="Tinggi maksimum popup kamus"
-                  min={160}
-                  max={800}
-                  step={10}
-                  value={dictPrefs.popup.heightPx}
-                  onChange={(e) =>
-                    handleUpdateDictPrefs({
-                      ...dictPrefs,
-                      popup: {
-                        ...dictPrefs.popup,
-                        heightPx: Number(e.target.value),
-                      },
-                    })
-                  }
-                  style={{ accentColor: 'var(--accent, #a8c7fa)' }}
-                  className="w-full db-range cursor-pointer"
-                />
-              </div>
-            </div>
-
-            {/* 6. Layer & Masker */}
-            <div
-              style={{ borderColor: 'var(--border-subtle, #333537)' }}
-              className="border-t pt-2 space-y-2"
-            >
-              <div className="text-[11px] font-semibold">Layer &amp; Masker</div>
-              <div className="grid grid-cols-3 gap-1">
-                {(
-                  [
-                    {
-                      id: 'overlay',
-                      label: 'Overlay',
-                      active: prefs.subtitleOverlayOnVideo,
-                      onToggle: () =>
-                        updatePrefs({
-                          subtitleOverlayOnVideo: !prefs.subtitleOverlayOnVideo,
-                        }),
-                    },
-                    {
-                      id: 'mask',
-                      label: 'Masker',
-                      active: prefs.subtitleMaskEnabled,
-                      onToggle: () => {
-                        const next = !prefs.subtitleMaskEnabled;
-                        updatePrefs({ subtitleMaskEnabled: next });
-                        if (!next && maskEditing) setMaskEditing(false);
-                      },
-                    },
-                    {
-                      id: 'sub',
-                      label: 'Sub',
-                      active: !prefs.hideSubtitle,
-                      onToggle: () =>
-                        updatePrefs({ hideSubtitle: !prefs.hideSubtitle }),
-                    },
-                  ] as const
-                ).map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-pressed={item.active}
-                    onClick={item.onToggle}
-                    style={{
-                      backgroundColor: item.active
-                        ? 'var(--accent-soft, rgba(168, 199, 250, 0.14))'
-                        : 'transparent',
-                      borderColor: item.active
-                        ? 'var(--accent, #a8c7fa)'
-                        : 'var(--border-subtle, #333537)',
-                      color: item.active
-                        ? 'var(--accent, #a8c7fa)'
-                        : 'var(--text-primary, #e3e3e3)',
-                    }}
-                    className="px-2 py-1 rounded-lg border text-[11px] font-medium cursor-pointer transition"
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                disabled={detectingHardsub}
-                onClick={() => void handleAutoDetectHardsub()}
-                style={{
-                  backgroundColor: 'var(--accent-soft, rgba(168, 199, 250, 0.14))',
-                  color: 'var(--accent, #a8c7fa)',
-                  borderColor: 'var(--accent, #a8c7fa)',
-                }}
-                className="w-full py-1.5 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-90 transition disabled:opacity-60"
-              >
-                {detectingHardsub ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                ) : (
-                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                )}
-                <span>
-                  {detectingHardsub ? 'Mendeteksi...' : 'Deteksi otomatis (AI)'}
-                </span>
-              </button>
-
-              {hardsubStatusMsg && (
-                <div
-                  className="text-[11px] text-center"
-                  style={{ color: 'var(--text-secondary, #c4c7c5)' }}
-                >
-                  {hardsubStatusMsg}
-                </div>
-              )}
-
-              <div className="grid grid-cols-2 gap-1">
-                {WATCH_MASK_PRESETS.map((preset) => {
-                  const mr = prefs.subtitleMaskRect;
-                  const active =
-                    Math.abs(mr.left - preset.rect.left) < 0.02 &&
-                    Math.abs(mr.top - preset.rect.top) < 0.02 &&
-                    Math.abs(mr.width - preset.rect.width) < 0.02 &&
-                    Math.abs(mr.height - preset.rect.height) < 0.02;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => applyAndSaveMask(preset.rect)}
-                      style={{
-                        backgroundColor: active
-                          ? 'var(--accent-soft, rgba(168, 199, 250, 0.14))'
-                          : 'transparent',
-                        borderColor: active
-                          ? 'var(--accent, #a8c7fa)'
-                          : 'var(--border-subtle, #333537)',
-                        color: active
-                          ? 'var(--accent, #a8c7fa)'
-                          : 'var(--text-primary, #e3e3e3)',
-                      }}
-                      className="px-1.5 py-1 rounded-lg border text-[10.5px] font-medium text-center cursor-pointer transition"
-                    >
-                      {preset.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  updatePrefs({
-                    subtitleMaskEnabled: true,
-                    subtitleMaskMode: 'blur',
-                  });
-                  setMaskEditing(true);
-                  setFsSettingsOpen(false);
-                }}
-                style={{
-                  backgroundColor: maskEditing
-                    ? 'var(--accent-soft, rgba(168, 199, 250, 0.16))'
-                    : 'var(--bg-elevated, #282a2c)',
-                  color: maskEditing
-                    ? 'var(--accent, #a8c7fa)'
-                    : 'var(--text-primary, #e3e3e3)',
-                }}
-                className="w-full py-1.5 px-2.5 rounded-lg text-xs font-medium text-center cursor-pointer hover:opacity-90 transition"
-              >
-                Atur area masker
-              </button>
-
-              <div className="space-y-1">
-                <div className="flex items-center justify-between gap-3 text-[11px]">
-                  <span
-                    className="min-w-0 flex-1"
-                    style={{ color: 'var(--text-secondary, #c4c7c5)' }}
-                  >
-                    Blur masker
-                  </span>
-                  <span className="tabular-nums font-medium shrink-0">
-                    {prefs.subtitleMaskBlur}px
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  aria-label="Intensitas blur masker"
-                  min={4}
-                  max={28}
-                  step={1}
-                  value={prefs.subtitleMaskBlur}
-                  onChange={(e) => {
-                    const blur = Math.round(Number(e.target.value));
+                  onClick={() => {
                     updatePrefs({
+                      subtitleMaskEnabled: true,
                       subtitleMaskMode: 'blur',
-                      subtitleMaskBlur: blur,
                     });
-                    saveWatchMaskProfile({
-                      videoId: activeVideo?.videoId,
-                      channel: activeVideo?.author,
-                      rect: prefs.subtitleMaskRect,
-                      blur,
-                    });
+                    setMaskEditing(true);
+                    setFsSettingsOpen(false);
                   }}
-                  style={{ accentColor: 'var(--accent, #a8c7fa)' }}
-                  className="w-full db-range cursor-pointer"
-                />
+                  style={{
+                    backgroundColor: maskEditing
+                      ? 'var(--accent-soft, rgba(168, 199, 250, 0.16))'
+                      : 'var(--bg-elevated, #282a2c)',
+                    color: maskEditing
+                      ? 'var(--accent, #a8c7fa)'
+                      : 'var(--text-primary, #e3e3e3)',
+                  }}
+                  className="w-full py-1.5 px-2.5 rounded-lg text-xs font-medium text-center cursor-pointer hover:opacity-90 transition"
+                >
+                  Atur area masker
+                </button>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-3 text-[11px]">
+                    <span
+                      className="min-w-0 flex-1"
+                      style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                    >
+                      Blur masker
+                    </span>
+                    <span className="tabular-nums font-medium shrink-0">
+                      {prefs.subtitleMaskBlur}px
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    aria-label="Intensitas blur masker"
+                    min={4}
+                    max={28}
+                    step={1}
+                    value={prefs.subtitleMaskBlur}
+                    onChange={(e) => {
+                      const blur = Math.round(Number(e.target.value));
+                      updatePrefs({
+                        subtitleMaskMode: 'blur',
+                        subtitleMaskBlur: blur,
+                      });
+                      saveWatchMaskProfile({
+                        videoId: activeVideo?.videoId,
+                        channel: activeVideo?.author,
+                        rect: prefs.subtitleMaskRect,
+                        blur,
+                      });
+                    }}
+                    style={{ accentColor: 'var(--accent, #a8c7fa)' }}
+                    className="w-full db-range cursor-pointer"
+                  />
+                </div>
               </div>
-            </div>
+            )}
           </div>,
           fullscreenPortalTarget
         )}
