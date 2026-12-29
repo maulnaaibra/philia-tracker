@@ -23,6 +23,7 @@ export type DiscordPresenceAppMode = 'reader' | 'tracker';
 export type DiscordPresenceSource = 'reader' | 'watch' | 'audio' | 'anki' | 'tracker';
 export type DiscordActivityType = 0 | 2 | 3 | 5;
 export type DiscordActivityStyle = 'auto' | 'voice_icon';
+export type DiscordRpcImageMode = 'cover' | 'logo' | 'alternate';
 
 export interface PhiliaReaderPresencePayload {
   active: boolean;
@@ -45,6 +46,7 @@ export interface DiscordPresencePrefs {
   enabled: boolean;
   privacyMode: boolean;
   activityStyle: DiscordActivityStyle;
+  imageMode: DiscordRpcImageMode;
 }
 
 export type DiscordCompanionStatus =
@@ -73,6 +75,7 @@ export interface DiscordPresenceRuntimeState {
   activeLabel: string | null;
   activeTitle: string | null;
   voicePriority: boolean;
+  imageMode: DiscordRpcImageMode;
 }
 
 interface CompanionHealthResponse {
@@ -85,6 +88,7 @@ interface CompanionHealthResponse {
   bridge?: string;
   port?: number;
   voicePriority?: boolean;
+  imageMode?: DiscordRpcImageMode;
   activeSource?: DiscordPresenceSource | null;
   activeLabel?: string | null;
   paired?: boolean;
@@ -106,6 +110,7 @@ interface CompanionHealthResponse {
     activeSource?: DiscordPresenceSource | null;
     activeLabel?: string | null;
     voicePriority?: boolean;
+    imageMode?: DiscordRpcImageMode;
     title?: string | null;
     details?: string | null;
   };
@@ -119,6 +124,8 @@ interface LocalDiscordBridgeActivity {
   title: string;
   details: string;
   state: string;
+  chapter?: number | null;
+  imageMode: DiscordRpcImageMode;
   coverUrl: string | null;
   paused: boolean;
   trackerPaused: boolean;
@@ -141,7 +148,40 @@ const DEFAULT_PREFS: DiscordPresencePrefs = {
   enabled: true,
   privacyMode: false,
   activityStyle: 'voice_icon',
+  imageMode: 'cover',
 };
+
+function normalizeImageMode(raw: unknown): DiscordRpcImageMode {
+  if (raw === 'logo' || raw === 'alternate' || raw === 'cover') return raw;
+  return 'cover';
+}
+
+const alternateImageChoiceByKey = new Map<string, boolean>();
+let alternateNextUseLogo = false;
+
+function resolveUseLogoForImageMode(
+  source: DiscordPresenceSource,
+  title: string,
+  chapter: number | null,
+  hasCover: boolean
+): boolean {
+  if (!hasCover) return true;
+  if (currentPrefs.imageMode === 'logo') return true;
+  if (currentPrefs.imageMode === 'cover') return false;
+  if (source === 'reader' && chapter !== null && chapter > 0) {
+    return chapter % 2 === 0;
+  }
+  const key = `${source}:${title.trim().toLowerCase()}`;
+  if (!alternateImageChoiceByKey.has(key)) {
+    if (alternateImageChoiceByKey.size >= 64) {
+      const oldest = alternateImageChoiceByKey.keys().next();
+      if (!oldest.done) alternateImageChoiceByKey.delete(oldest.value);
+    }
+    alternateImageChoiceByKey.set(key, alternateNextUseLogo);
+    alternateNextUseLogo = !alternateNextUseLogo;
+  }
+  return alternateImageChoiceByKey.get(key) === true;
+}
 
 function generateSessionId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -165,6 +205,7 @@ export function loadDiscordPresencePrefs(): DiscordPresencePrefs {
         typeof parsed.privacyMode === 'boolean' ? parsed.privacyMode : false,
       activityStyle:
         parsed.activityStyle === 'auto' ? 'auto' : 'voice_icon',
+      imageMode: normalizeImageMode(parsed.imageMode),
     };
   } catch {
     return { ...DEFAULT_PREFS };
@@ -205,6 +246,7 @@ let runtimeState: DiscordPresenceRuntimeState = {
   activeLabel: null,
   activeTitle: null,
   voicePriority: currentPrefs.activityStyle === 'voice_icon',
+  imageMode: currentPrefs.imageMode,
 };
 
 const stateListeners = new Set<(state: DiscordPresenceRuntimeState) => void>();
@@ -398,6 +440,8 @@ function buildLocalDiscordActivity(
       title: privacyTitle,
       details: privacyTitle,
       state: statusLabel,
+      chapter: null,
+      imageMode: currentPrefs.imageMode,
       coverUrl: null,
       paused,
       trackerPaused: paused,
@@ -405,7 +449,7 @@ function buildLocalDiscordActivity(
       timerStartedAtUnix: startSec,
       largeImageKey: modeLogoUrl,
       largeText: fallbackTitle,
-      smallImageKey: modeLogoUrl,
+      smallImageKey: '',
       smallText:
         appMode === 'reader' ? 'Membaca di Philia Reader' : fallbackTitle,
       updatedAtUnix: nowSec,
@@ -452,7 +496,19 @@ function buildLocalDiscordActivity(
       ? rawCover
       : null;
 
+  const chapter =
+    typeof payload.chapter === 'number' &&
+    Number.isFinite(payload.chapter) &&
+    payload.chapter > 0
+      ? Math.floor(payload.chapter)
+      : null;
   const title = clampText(payload.title || fallbackTitle, 128);
+  const useLogo = resolveUseLogoForImageMode(
+    source,
+    title,
+    chapter,
+    Boolean(coverUrl)
+  );
   const largeText = clampText(
     payload.largeText ||
       (appMode === 'reader'
@@ -475,14 +531,16 @@ function buildLocalDiscordActivity(
     title,
     details: title,
     state: clampText(stateText, 128),
+    chapter,
+    imageMode: currentPrefs.imageMode,
     coverUrl,
     paused,
     trackerPaused: paused,
     startTimestamp: startMs,
     timerStartedAtUnix: startSec,
-    largeImageKey: coverUrl || modeLogoUrl,
+    largeImageKey: useLogo ? modeLogoUrl : coverUrl || modeLogoUrl,
     largeText,
-    smallImageKey: modeLogoUrl,
+    smallImageKey: useLogo ? '' : modeLogoUrl,
     smallText,
     updatedAtUnix: nowSec,
   };
@@ -1090,6 +1148,9 @@ function applyHealthToState(health: CompanionHealthResponse): void {
         : typeof pres?.voicePriority === 'boolean'
           ? pres.voicePriority
           : currentPrefs.activityStyle === 'voice_icon',
+    imageMode: normalizeImageMode(
+      health.imageMode ?? pres?.imageMode ?? currentPrefs.imageMode
+    ),
   });
 }
 
@@ -1187,6 +1248,7 @@ async function sendPresencePayload(
     appMode: activity.appMode,
     source: activity.source,
     voicePriority: currentPrefs.activityStyle === 'voice_icon',
+    imageMode: currentPrefs.imageMode,
     activityType: activity.activityType,
     enabled: true,
     activity,
@@ -1369,16 +1431,20 @@ export function saveDiscordPresencePrefs(
     sendClearRequest(false);
     emitState({ status: 'disabled', isSharing: false });
   } else {
-    if (patch.activityStyle !== undefined) {
+    if (patch.activityStyle !== undefined || patch.imageMode !== undefined) {
       void companionRequest('/v1/config', 'POST', {
         voicePriority: currentPrefs.activityStyle === 'voice_icon',
+        imageMode: currentPrefs.imageMode,
       });
     }
     void probeDiscordCompanion(true);
     if (getEffectivePayload()) {
       pushCurrentEffectiveState();
     } else {
-      emitState({ voicePriority: currentPrefs.activityStyle === 'voice_icon' });
+      emitState({
+        voicePriority: currentPrefs.activityStyle === 'voice_icon',
+        imageMode: currentPrefs.imageMode,
+      });
     }
   }
   return currentPrefs;

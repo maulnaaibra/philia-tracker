@@ -95,7 +95,7 @@ function isModeLogoUrl(url) {
 }
 
 const PROTOCOL_VERSION = 1;
-const COMPANION_VERSION = '1.0.6';
+const COMPANION_VERSION = '1.0.7';
 const JPOD101_PLACEHOLDER_MD5 = '7e2c2f954ef6051373ba916f000168dc';
 const JPOD101_PLACEHOLDER_SIZE = 52288;
 
@@ -271,8 +271,50 @@ let lastActivity = null;
 let lastHeartbeatAt = 0;
 let activeSource = null;
 let voicePriority = true;
+let imageMode = 'cover';
+const alternateChoiceByKey = new Map();
+let alternateNextUseLogo = false;
 const presenceSlots = new Map();
 let shuttingDown = false;
+
+function normalizeImageMode(raw) {
+  if (typeof raw === 'string') {
+    const s = raw.trim().toLowerCase();
+    if (s === 'logo' || s === 'alternate' || s === 'cover') return s;
+  }
+  return 'cover';
+}
+
+function extractChapter(raw) {
+  if (typeof raw?.chapter === 'number' && Number.isFinite(raw.chapter) && raw.chapter > 0) {
+    return Math.floor(raw.chapter);
+  }
+  const m = String(raw?.state || '').match(/\bBab\s+(\d+)\b/i);
+  if (m) {
+    const n = Number(m[1]);
+    if (Number.isFinite(n) && n > 0) return Math.floor(n);
+  }
+  return null;
+}
+
+function resolveUseLogo(snap) {
+  if (!snap || !snap.coverUrl) return true;
+  if (imageMode === 'logo') return true;
+  if (imageMode === 'cover') return false;
+  if (snap.source === 'reader' && snap.chapter && snap.chapter > 0) {
+    return snap.chapter % 2 === 0;
+  }
+  const key = `${snap.source || snap.appMode}:${String(snap.details || snap.title || '').trim().toLowerCase()}`;
+  if (!alternateChoiceByKey.has(key)) {
+    if (alternateChoiceByKey.size >= 64) {
+      const oldest = alternateChoiceByKey.keys().next();
+      if (!oldest.done) alternateChoiceByKey.delete(oldest.value);
+    }
+    alternateChoiceByKey.set(key, alternateNextUseLogo);
+    alternateNextUseLogo = !alternateNextUseLogo;
+  }
+  return alternateChoiceByKey.get(key) === true;
+}
 
 function clientIdForMode(appMode) {
   return appMode === 'tracker' ? TRACKER_CLIENT_ID : READER_CLIENT_ID;
@@ -297,24 +339,28 @@ function resolveEffectiveActivity(snap) {
       : !voicePriority && (snap.source === 'reader' || snap.source === 'watch')
         ? 3
         : snap.activityType;
+  const useLogo = resolveUseLogo(snap);
+  const modeLogo = logoUrlForMode(snap.appMode);
   const activity = {
     type: effectiveType,
     details: snap.details,
     state: snap.state,
-    largeImageKey: snap.coverUrl || logoUrlForMode(snap.appMode),
+    largeImageKey: useLogo ? modeLogo : snap.coverUrl || modeLogo,
     largeImageText: snap.largeText,
   };
   if (snap.appMode === 'reader') {
-    activity.smallImageKey = READER_LOGO_URL;
-    activity.smallImageText = snap.smallText || 'Membaca di Philia Reader';
-  } else if (snap.coverUrl || effectiveType === 3) {
+    if (!useLogo && snap.coverUrl) {
+      activity.smallImageKey = READER_LOGO_URL;
+      activity.smallImageText = snap.smallText || 'Membaca di Philia Reader';
+    }
+  } else if (!useLogo && (snap.coverUrl || effectiveType === 3)) {
     activity.smallImageKey = snap.smallImageKey;
     activity.smallImageText = snap.smallText;
   }
   if (!snap.paused && snap.startMs) {
     activity.startTimestamp = new Date(snap.startMs);
   }
-  return { activity, effectiveType };
+  return { activity, effectiveType, useLogo };
 }
 
 function reconcileWinner(now = Date.now()) {
@@ -368,6 +414,7 @@ function buildHealthPayload() {
     host: BRIDGE_HOST,
     port: activePort,
     voicePriority,
+    imageMode,
     activeSource,
     activeLabel,
     discordConnected: discordReady,
@@ -384,33 +431,42 @@ function buildHealthPayload() {
       lastError: lastRpcError,
     },
     presence: lastSnapshot
-      ? {
-          active: true,
-          sessionId: lastSessionId,
-          appMode: lastSnapshot.appMode,
-          activeSource,
-          activeLabel,
-          voicePriority,
-          activityType: lastSnapshot.activityType ?? 0,
-          targetClientId: clientIdForMode(lastSnapshot.appMode),
-          title: lastSnapshot.title,
-          details: lastSnapshot.details,
-          state: lastSnapshot.state,
-          paused: lastSnapshot.paused,
-          coverUrl: lastSnapshot.coverUrl,
-          largeImage: lastSnapshot.coverUrl || lastSnapshot.largeImageKey,
-          largeText: lastSnapshot.largeText,
-          smallImage: lastSnapshot.appMode === 'reader'
-            ? READER_LOGO_URL
-            : (lastSnapshot.coverUrl ? lastSnapshot.smallImageKey : logoUrlForMode(lastSnapshot.appMode)),
-          smallText: lastSnapshot.smallText,
-          updatedAtUnix: Math.floor(lastHeartbeatAt / 1000),
-          staleTtlSeconds: Math.round((SLOT_TTL_MS[activeSource] || STALE_ACTIVITY_MS) / 1000),
-          heartbeatAgeSeconds:
-            lastHeartbeatAt > 0
-              ? Math.floor(Math.max(0, Date.now() - lastHeartbeatAt) / 1000)
-              : null,
-        }
+      ? (() => {
+          const useLogo = resolveUseLogo(lastSnapshot);
+          const modeLogo = logoUrlForMode(lastSnapshot.appMode);
+          return {
+            active: true,
+            sessionId: lastSessionId,
+            appMode: lastSnapshot.appMode,
+            activeSource,
+            activeLabel,
+            voicePriority,
+            imageMode,
+            activityType: lastSnapshot.activityType ?? 0,
+            targetClientId: clientIdForMode(lastSnapshot.appMode),
+            title: lastSnapshot.title,
+            details: lastSnapshot.details,
+            state: lastSnapshot.state,
+            paused: lastSnapshot.paused,
+            coverUrl: lastSnapshot.coverUrl,
+            largeImage: useLogo ? modeLogo : lastSnapshot.coverUrl || modeLogo,
+            largeText: lastSnapshot.largeText,
+            smallImage: useLogo
+              ? null
+              : lastSnapshot.appMode === 'reader'
+                ? READER_LOGO_URL
+                : lastSnapshot.coverUrl
+                  ? lastSnapshot.smallImageKey
+                  : null,
+            smallText: lastSnapshot.smallText,
+            updatedAtUnix: Math.floor(lastHeartbeatAt / 1000),
+            staleTtlSeconds: Math.round((SLOT_TTL_MS[activeSource] || STALE_ACTIVITY_MS) / 1000),
+            heartbeatAgeSeconds:
+              lastHeartbeatAt > 0
+                ? Math.floor(Math.max(0, Date.now() - lastHeartbeatAt) / 1000)
+                : null,
+          };
+        })()
       : {
           active: false,
           sessionId: null,
@@ -418,6 +474,7 @@ function buildHealthPayload() {
           activeSource: null,
           activeLabel: 'Idle',
           voicePriority,
+          imageMode,
           activityType: 0,
           targetClientId: null,
           title: null,
@@ -685,6 +742,7 @@ function buildNormalizedPresence(body) {
     title,
     details,
     state,
+    chapter: extractChapter(raw),
     paused,
     coverUrl,
     largeImageKey,
@@ -699,6 +757,9 @@ function buildNormalizedPresence(body) {
 }
 
 function handlePresenceUpdate(payload) {
+  if (typeof payload?.imageMode === 'string') {
+    imageMode = normalizeImageMode(payload.imageMode);
+  }
   const { snapshot } = buildNormalizedPresence(payload);
   let src = snapshot.source;
   purgeExpiredSlots();
@@ -823,8 +884,16 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (cleanPath === '/v1/config' || cleanPath === '/config') {
+      let changed = false;
       if (typeof payload?.voicePriority === 'boolean') {
         voicePriority = payload.voicePriority;
+        changed = true;
+      }
+      if (typeof payload?.imageMode === 'string') {
+        imageMode = normalizeImageMode(payload.imageMode);
+        changed = true;
+      }
+      if (changed) {
         reconcileWinner();
       }
       sendJson(req, res, 200, buildHealthPayload());

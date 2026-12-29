@@ -3,6 +3,6 @@
   "name": "Philia Tracker",
   "mod": 1798479000,
   "min_point_version": 231000,
-  "human_version": "1.3.2",
-  "changelog": "Koordinator tunggal Discord RPC: langsung clear aktivitas YouTube/Video/Anki saat Philia Reader aktif dan abaikan heartbeat YouTube sampai Reader ditutup atau idle > 3 menit."
+  "human_version": "1.3.3",
+  "changelog": "Tambah opsi Mode Gambar RPC (Cover, Logo Philia, atau Bergantian per bab/sesi) tanpa random per heartbeat."
 }

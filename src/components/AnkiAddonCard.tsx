@@ -21,6 +21,7 @@ import {
   triggerLocalAnkiAddonSync,
   triggerLocalAnkiAddonUpdate,
   type DiscordPresenceRuntimeState,
+  type DiscordRpcImageMode,
   type LocalAnkiAddonStatus,
 } from '../lib/readerPresenceBridge';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
@@ -256,6 +257,7 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
   const isPrivacy = rpcState?.prefs.privacyMode ?? false;
   const activityStyle = rpcState?.prefs.activityStyle ?? 'voice_icon';
   const isVoicePriority = activityStyle === 'voice_icon';
+  const imageMode: DiscordRpcImageMode = rpcState?.prefs.imageMode ?? 'cover';
   const isChecking = rpcState?.status === 'checking';
   const isDetected = addonStatus.detected || rpcState?.status === 'ready';
   const isPaired = addonStatus.paired;
@@ -407,6 +409,18 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
         ? 'Prioritas Voice Channel aktif'
         : 'Prioritas Voice Channel nonaktif'
     );
+  };
+
+  const handleChangeImageMode = (nextMode: DiscordRpcImageMode) => {
+    if (nextMode === imageMode) return;
+    saveDiscordPresencePrefs({ imageMode: nextMode });
+    const label =
+      nextMode === 'logo'
+        ? 'Logo Philia'
+        : nextMode === 'alternate'
+          ? 'Bergantian'
+          : 'Cover';
+    toast.success(`Mode gambar RPC: ${label}`);
   };
 
   const handleCreateManualToken = async () => {
@@ -617,6 +631,56 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
             <span className="db-switch-thumb" />
           </span>
         </button>
+
+        <div
+          className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          style={{ borderBottom: '1px solid var(--db-border)' }}
+        >
+          <div className="min-w-0">
+            <div
+              className="text-sm font-medium"
+              style={{ color: 'var(--db-ink)' }}
+            >
+              Mode Gambar RPC
+            </div>
+            <div className="db-muted mt-0.5">
+              Cover buku/video, logo Philia, atau bergantian per bab/sesi
+            </div>
+          </div>
+          <div
+            role="radiogroup"
+            aria-label="Mode Gambar RPC"
+            className="flex items-center gap-1.5 shrink-0"
+          >
+            {(
+              [
+                { value: 'cover', label: 'Cover' },
+                { value: 'logo', label: 'Logo' },
+                { value: 'alternate', label: 'Bergantian' },
+              ] as const
+            ).map((opt) => {
+              const active = imageMode === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => handleChangeImageMode(opt.value)}
+                  className="px-2.5 py-1 rounded-[6px] text-xs transition cursor-pointer"
+                  style={{
+                    border: `1px solid ${active ? 'var(--db-accent)' : 'var(--db-border)'}`,
+                    backgroundColor: active ? 'var(--db-surface-subtle)' : 'transparent',
+                    color: active ? 'var(--db-accent)' : 'var(--db-ink-muted)',
+                    fontWeight: active ? 600 : 500,
+                  }}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
       {/* Version & Auto-Update Status */}

@@ -8,6 +8,7 @@
   "auto_sync": true,
   "auto_check_update": true,
   "discord_rpc_enabled": true,
+  "discord_rpc_image_mode": "cover",
   "sync_interval_minutes": 5,
   "sync_days_back": 7,
   "deck_filter": "",

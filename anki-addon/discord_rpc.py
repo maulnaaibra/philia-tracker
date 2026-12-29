@@ -15,6 +15,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import socket
 import struct
 import sys
@@ -147,6 +148,7 @@ READER_LOGO_URL = "https://philiatracker.my.id/icons/rpc-reading.png"
 LEGACY_LOGO_URL = "https://philiatracker.my.id/philia-reader-logo.png"
 LEGACY_READER_LOGO_URL = "https://philiatracker.my.id/philia-reader-icon.png"
 VALID_ACTIVITY_TYPES = (0, 2, 3, 5)
+VALID_IMAGE_MODES = ("cover", "logo", "alternate")
 MODE_SWITCH_DEBOUNCE_SEC = 1.2
 CLIENT_SWITCH_COOLDOWN_SEC = 0.5
 
@@ -171,6 +173,54 @@ SOURCE_LABELS: Dict[str, str] = {
     "anki": "Anki",
     "tracker": "Philia Tracker",
 }
+
+
+def _normalize_image_mode(raw_val: Any) -> str:
+    if isinstance(raw_val, str):
+        s = raw_val.strip().lower()
+        if s in VALID_IMAGE_MODES:
+            return s
+    return "cover"
+
+
+def _extract_chapter(raw: Dict[str, Any]) -> Optional[int]:
+    val = raw.get("chapter")
+    if isinstance(val, (int, float)) and not isinstance(val, bool) and val > 0:
+        return int(val)
+    state_str = str(raw.get("state") or "")
+    m = re.search(r"\bBab\s+(\d+)\b", state_str, flags=re.IGNORECASE)
+    if m:
+        try:
+            n = int(m.group(1))
+            if n > 0:
+                return n
+        except Exception:
+            pass
+    return None
+
+
+def _load_saved_image_mode() -> str:
+    try:
+        from aqt import mw  # type: ignore
+
+        if mw is not None:
+            cfg = mw.addonManager.getConfig(__package__) or {}
+            return _normalize_image_mode(cfg.get("discord_rpc_image_mode"))
+    except Exception:
+        pass
+    return "cover"
+
+
+def _save_image_mode(mode: str) -> None:
+    try:
+        from aqt import mw  # type: ignore
+
+        if mw is not None:
+            cfg = mw.addonManager.getConfig(__package__) or {}
+            cfg["discord_rpc_image_mode"] = _normalize_image_mode(mode)
+            mw.addonManager.writeConfig(__package__, cfg)
+    except Exception:
+        pass
 
 
 def _logo_url_for_mode(app_mode: str) -> str:
@@ -566,6 +616,9 @@ class PresenceState:
         self._lock = threading.RLock()
         self._slots: Dict[str, Dict[str, Any]] = {}
         self._voice_priority: bool = True
+        self._image_mode: str = _load_saved_image_mode()
+        self._alt_choice_by_key: Dict[str, bool] = {}
+        self._alt_next_use_logo: bool = False
         self._active_source: Optional[str] = None
         self._session_id: Optional[str] = None
         self._current_raw: Optional[Dict[str, Any]] = None
@@ -608,6 +661,28 @@ class PresenceState:
         entry = self._slots[winner_src]
         return winner_src, dict(entry["data"])
 
+    def _resolve_use_logo_unlocked(
+        self, raw: Dict[str, Any], cover_url: Optional[str]
+    ) -> bool:
+        if not cover_url:
+            return True
+        if self._image_mode == "logo":
+            return True
+        if self._image_mode == "cover":
+            return False
+        source = str(raw.get("source") or raw.get("appMode") or "reader")
+        chap = _extract_chapter(raw)
+        if source == "reader" and chap is not None and chap > 0:
+            return (chap % 2) == 0
+        key = f"{source}:{(str(raw.get('details') or raw.get('title') or '')).strip().lower()}"
+        if key not in self._alt_choice_by_key:
+            if len(self._alt_choice_by_key) >= 64:
+                first_key = next(iter(self._alt_choice_by_key))
+                self._alt_choice_by_key.pop(first_key, None)
+            self._alt_choice_by_key[key] = self._alt_next_use_logo
+            self._alt_next_use_logo = not self._alt_next_use_logo
+        return self._alt_choice_by_key[key]
+
     def _to_discord_activity(self, raw: Dict[str, Any]) -> Dict[str, Any]:
         app_mode = "tracker" if raw.get("appMode") == "tracker" else "reader"
         source = str(raw.get("source") or app_mode)
@@ -632,6 +707,7 @@ class PresenceState:
         )
         state = _clamp_text(raw.get("state"), default_state)
         cover_url, small_url = _resolve_cover_and_small(raw, app_mode)
+        use_logo = self._resolve_use_logo_unlocked(raw, cover_url)
 
         logo_url = _logo_url_for_mode(app_mode)
         if app_mode == "reader":
@@ -646,11 +722,12 @@ class PresenceState:
                 "Membaca di Philia Reader",
             )
             assets: Dict[str, str] = {
-                "large_image": cover_url or READER_LOGO_URL,
+                "large_image": READER_LOGO_URL if use_logo else (cover_url or READER_LOGO_URL),
                 "large_text": large_text,
-                "small_image": READER_LOGO_URL,
-                "small_text": small_text,
             }
+            if not use_logo and cover_url:
+                assets["small_image"] = READER_LOGO_URL
+                assets["small_text"] = small_text
         else:
             large_text = _clamp_text(
                 raw.get("largeText") or raw.get("largeImageText"),
@@ -661,10 +738,10 @@ class PresenceState:
                 brand_label,
             )
             assets = {
-                "large_image": cover_url or logo_url,
+                "large_image": logo_url if use_logo else (cover_url or logo_url),
                 "large_text": large_text,
             }
-            if cover_url or activity_type == 3:
+            if not use_logo and (cover_url or activity_type == 3):
                 assets["small_image"] = small_url
                 assets["small_text"] = small_text
 
@@ -751,6 +828,7 @@ class PresenceState:
                     "activeSource": None,
                     "activeLabel": "Idle",
                     "voicePriority": self._voice_priority,
+                    "imageMode": self._image_mode,
                     "activityType": 0,
                     "targetClientId": None,
                     "switching": self._switching,
@@ -783,6 +861,7 @@ class PresenceState:
             else:
                 activity_type = base_type
             cover_url, small_url = _resolve_cover_and_small(self._current_raw, app_mode)
+            use_logo = self._resolve_use_logo_unlocked(self._current_raw, cover_url)
             details = self._current_raw.get("details") or self._current_raw.get("title")
             large_text = _clamp_text(
                 self._current_raw.get("largeText") or self._current_raw.get("largeImageText"),
@@ -799,6 +878,7 @@ class PresenceState:
                 "activeSource": source,
                 "activeLabel": active_label,
                 "voicePriority": self._voice_priority,
+                "imageMode": self._image_mode,
                 "activityType": activity_type,
                 "targetClientId": _client_id_for_mode(app_mode),
                 "switching": self._switching,
@@ -810,10 +890,12 @@ class PresenceState:
                 if self._current_raw.get("paused")
                 else self._current_raw.get("startTimestamp"),
                 "coverUrl": cover_url,
-                "largeImage": cover_url or _logo_url_for_mode(app_mode),
+                "largeImage": _logo_url_for_mode(app_mode) if use_logo else (cover_url or _logo_url_for_mode(app_mode)),
                 "largeText": large_text,
-                "smallImage": READER_LOGO_URL if app_mode == "reader" else (
-                    small_url if (cover_url or activity_type == 3) else _logo_url_for_mode(app_mode)
+                "smallImage": None if use_logo else (
+                    READER_LOGO_URL if app_mode == "reader" else (
+                        small_url if (cover_url or activity_type == 3) else None
+                    )
                 ),
                 "smallText": small_text,
                 "updatedAtUnix": int(self._last_heartbeat),
@@ -853,6 +935,7 @@ class PresenceState:
             "kind": "anki-addon",
             "port": self.port,
             "voicePriority": self._voice_priority,
+            "imageMode": self._image_mode,
             "activeSource": snap.get("activeSource"),
             "activeLabel": snap.get("activeLabel"),
             "paired": bool(pairing.get("paired")),
@@ -870,13 +953,22 @@ class PresenceState:
         }
 
     def set_config(self, body: Dict[str, Any]) -> None:
-        if "voicePriority" not in body:
+        has_voice = "voicePriority" in body
+        has_image = "imageMode" in body
+        if not has_voice and not has_image:
             return
+        new_image_mode: Optional[str] = None
         with self._lock:
-            self._voice_priority = bool(body.get("voicePriority"))
+            if has_voice:
+                self._voice_priority = bool(body.get("voicePriority"))
+            if has_image:
+                new_image_mode = _normalize_image_mode(body.get("imageMode"))
+                self._image_mode = new_image_mode
             should_debounce, timer, target_cid, discord_act, should_clear = (
                 self._apply_winner_unlocked(time.time())
             )
+        if new_image_mode is not None:
+            _save_image_mode(new_image_mode)
         if should_clear:
             self._ipc.set_activity(None)
         elif should_debounce and timer is not None:
@@ -886,9 +978,12 @@ class PresenceState:
 
     def update(self, body: Dict[str, Any]) -> None:
         raw_activity = body.get("activity") if isinstance(body.get("activity"), dict) else body
-        if "voicePriority" in body:
+        if "voicePriority" in body or "imageMode" in body:
             with self._lock:
-                self._voice_priority = bool(body.get("voicePriority"))
+                if "voicePriority" in body:
+                    self._voice_priority = bool(body.get("voicePriority"))
+                if "imageMode" in body:
+                    self._image_mode = _normalize_image_mode(body.get("imageMode"))
         if body.get("enabled") is False:
             self.clear()
             return
@@ -947,6 +1042,7 @@ class PresenceState:
             ),
             "details": details,
             "state": state_str,
+            "chapter": _extract_chapter(raw_activity),
             "coverUrl": cover_url,
             "largeImage": cover_url or _logo_url_for_mode(app_mode),
             "largeText": _clamp_text(

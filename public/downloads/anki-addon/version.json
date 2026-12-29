@@ -1,7 +1,7 @@
 {
-  "version": "1.3.2",
-  "sha256": "5acbb8a90046dd76c7aefbe7d98e4bb8892ead7f3dd8b6dcfe984d6c4f14f6c1",
+  "version": "1.3.3",
+  "sha256": "1b56b2c3e50fe1a066ef3ab2d3027ab0e8bcf73e64c655592e07523e99a18d99",
   "download_url": "https://philiatracker.my.id/anki-addon/philia-tracker.ankiaddon",
-  "changelog": "Koordinator tunggal Discord RPC: langsung clear aktivitas YouTube/Video/Anki saat Philia Reader aktif dan abaikan heartbeat YouTube sampai Reader ditutup atau idle > 3 menit.",
-  "updated_at": "2026-12-29T10:15:06.122Z"
+  "changelog": "Tambah opsi Mode Gambar RPC (Cover, Logo Philia, atau Bergantian per bab/sesi) tanpa random per heartbeat.",
+  "updated_at": "2026-12-29T10:18:21.134Z"
 }
