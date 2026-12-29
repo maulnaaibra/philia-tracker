@@ -1647,14 +1647,21 @@ export const JapaneseNovelReaderModal: React.FC<
     const coverUrl = sanitizeHttpsCoverUrl(
       target.coverUrl || resolvedRpcCoverUrl || book.coverDataUrl || null
     );
+    const bookTitle = (book.title || target.title || 'Philia Reader').trim();
+    const progressPct =
+      totalChapters > 0
+        ? Math.max(0, Math.min(100, Math.round((chapter / totalChapters) * 100)))
+        : undefined;
     publishReaderPresence({
       active: true,
       appMode: 'reader',
-      title: (book.title || target.title || 'Philia Reader').trim(),
-      largeText: (book.title || target.title || 'Philia Reader').trim(),
-      smallText: 'Philia Reader',
+      source: 'reader',
+      title: bookTitle,
+      largeText: `Philia Reader · ${bookTitle}`,
+      smallText: 'Membaca di Philia Reader',
       chapter,
       totalChapters,
+      ...(progressPct !== undefined ? { progressPct } : {}),
       state,
       ...(state === 'reading'
         ? { startTimestamp: presenceStartTsRef.current }

@@ -171,16 +171,24 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
 
   const isEnabled = rpcState?.prefs.enabled ?? true;
   const isPrivacy = rpcState?.prefs.privacyMode ?? false;
-  const activityStyle = rpcState?.prefs.activityStyle ?? 'auto';
+  const activityStyle = rpcState?.prefs.activityStyle ?? 'voice_icon';
+  const isVoicePriority = activityStyle === 'voice_icon';
   const isChecking = rpcState?.status === 'checking';
   const isDetected = addonStatus.detected || rpcState?.status === 'ready';
   const isPaired = addonStatus.paired;
 
+  const activeBroadcastText =
+    rpcState?.activeLabel && rpcState.activeLabel !== 'Idle'
+      ? `Aktif: ${rpcState.activeLabel}`
+      : isDetected
+        ? 'Idle'
+        : 'Nonaktif';
+
   const badgeText =
     isDetected && isPaired
-      ? 'Aktif · Terhubung'
+      ? activeBroadcastText
       : isDetected
-        ? 'Aktif · Belum terhubung'
+        ? `${activeBroadcastText} · Belum terhubung`
         : 'Nonaktif';
 
   const statusTitle =
@@ -248,13 +256,13 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
     toast.success('Timer direset');
   };
 
-  const handleActivityStyle = (nextStyle: 'auto' | 'voice_icon') => {
-    if (nextStyle === activityStyle) return;
+  const handleToggleVoicePriority = () => {
+    const nextStyle: 'auto' | 'voice_icon' = isVoicePriority ? 'auto' : 'voice_icon';
     saveDiscordPresencePrefs({ activityStyle: nextStyle });
     toast.success(
-      nextStyle === 'auto'
-        ? 'Tampilan Discord: Otomatis'
-        : 'Tampilan Discord: Ikon Voice Channel'
+      nextStyle === 'voice_icon'
+        ? 'Prioritas Voice Channel aktif'
+        : 'Prioritas Voice Channel nonaktif'
     );
   };
 
@@ -439,41 +447,33 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
           </span>
         </button>
 
-        <div
-          className="w-full py-3 space-y-2"
+        <button
+          type="button"
+          role="switch"
+          aria-checked={isVoicePriority}
+          onClick={handleToggleVoicePriority}
+          className="w-full py-3 flex items-center justify-between gap-4 text-left cursor-pointer"
           style={{ borderBottom: '1px solid var(--db-border)' }}
         >
-          <span
-            className="block text-sm font-medium"
-            style={{ color: 'var(--db-ink)' }}
-          >
-            Tampilan di Discord
+          <span className="min-w-0">
+            <span
+              className="block text-sm font-medium"
+              style={{ color: 'var(--db-ink)' }}
+            >
+              Prioritas Voice Channel (Tampil di Slot Utama)
+            </span>
+            <span className="block db-muted mt-0.5">
+              Kirim mode Playing agar logo Philia tampil di slot utama Voice Channel
+            </span>
           </span>
-          <div className="flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              onClick={() => handleActivityStyle('auto')}
-              aria-pressed={activityStyle === 'auto'}
-              className={
-                activityStyle === 'auto' ? 'db-btn-secondary' : 'db-btn-outline'
-              }
-            >
-              Otomatis (Watching untuk video)
-            </button>
-            <button
-              type="button"
-              onClick={() => handleActivityStyle('voice_icon')}
-              aria-pressed={activityStyle === 'voice_icon'}
-              className={
-                activityStyle === 'voice_icon'
-                  ? 'db-btn-secondary'
-                  : 'db-btn-outline'
-              }
-            >
-              Tampilkan ikon di Voice Channel
-            </button>
-          </div>
-        </div>
+          <span
+            className="db-switch"
+            data-checked={isVoicePriority ? 'true' : 'false'}
+            aria-hidden="true"
+          >
+            <span className="db-switch-thumb" />
+          </span>
+        </button>
       </div>
 
       {/* Smart 3-State Action Area */}
@@ -692,6 +692,10 @@ export const AnkiAddonCard: React.FC<AnkiAddonCardProps> = ({
           >
             Unduh versi Windows
           </a>
+        </p>
+
+        <p className="text-xs db-faint">
+          Jika masih memakai AnkiCord atau PreMiD (YouTube) bersamaan, nonaktifkan keduanya agar tidak bentrok dengan Philia RPC.
         </p>
       </div>
     </div>

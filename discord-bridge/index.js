@@ -26,17 +26,41 @@ const TRACKER_LOGO_URL = (
 const READER_LOGO_URL = (
   process.env.DISCORD_READER_LOGO_URL ||
   process.env.DISCORD_LOGO_ASSET_KEY ||
-  'https://philiatracker.my.id/philia-reader-icon.png'
+  'https://philiatracker.my.id/icons/rpc-reading.png'
 ).trim();
 const LEGACY_LOGO_URL = 'https://philiatracker.my.id/philia-reader-logo.png';
+const LEGACY_READER_LOGO_URL = 'https://philiatracker.my.id/philia-reader-icon.png';
+
+const PRIORITY_ORDER = {
+  reader: 1,
+  watch: 2,
+  audio: 3,
+  anki: 4,
+  tracker: 5,
+};
+const SLOT_TTL_MS = {
+  reader: 180000,
+  watch: 180000,
+  audio: 180000,
+  anki: 60000,
+  tracker: 180000,
+};
+const SOURCE_LABELS = {
+  reader: 'Philia Reader',
+  watch: 'Video Immersion',
+  audio: 'Audio Immersion',
+  anki: 'Anki',
+  tracker: 'Philia Tracker',
+};
 
 function logoUrlForMode(appMode) {
   return appMode === 'tracker' ? TRACKER_LOGO_URL : READER_LOGO_URL;
 }
 
 function resolveLogoKey(rawKey, appMode) {
+  if (appMode === 'reader') return READER_LOGO_URL;
   const cleaned = sanitizeText(rawKey, '', 256);
-  if (!cleaned || cleaned === LEGACY_LOGO_URL) {
+  if (!cleaned || cleaned === LEGACY_LOGO_URL || cleaned === LEGACY_READER_LOGO_URL) {
     return logoUrlForMode(appMode);
   }
   return cleaned;
@@ -49,16 +73,29 @@ function normalizeActivityType(raw) {
   return Number.isInteger(n) && VALID_ACTIVITY_TYPES.has(n) ? n : 0;
 }
 
+function normalizeSource(body, raw, appMode) {
+  const s = String(raw?.source || body?.source || '').trim().toLowerCase();
+  if (s && ['reader', 'watch', 'audio', 'anki', 'tracker', 'youtube', 'extension-youtube'].includes(s)) {
+    return s;
+  }
+  if (appMode === 'reader') return 'reader';
+  const t = normalizeActivityType(raw?.activityType ?? raw?.type ?? body?.activityType ?? body?.type);
+  if (t === 2) return 'audio';
+  if (t === 3) return 'watch';
+  return 'tracker';
+}
+
 function isModeLogoUrl(url) {
   return (
     url === TRACKER_LOGO_URL ||
     url === READER_LOGO_URL ||
-    url === LEGACY_LOGO_URL
+    url === LEGACY_LOGO_URL ||
+    url === LEGACY_READER_LOGO_URL
   );
 }
 
 const PROTOCOL_VERSION = 1;
-const COMPANION_VERSION = '1.0.4';
+const COMPANION_VERSION = '1.0.5';
 const JPOD101_PLACEHOLDER_MD5 = '7e2c2f954ef6051373ba916f000168dc';
 const JPOD101_PLACEHOLDER_SIZE = 52288;
 
@@ -106,8 +143,8 @@ async function fetchAudioPayload({ mode = 'word', kanji = '', kana = '', text = 
   return { ok: false, error: lastErr };
 }
 const RPC_RETRY_MS = 15000;
-const STALE_ACTIVITY_MS = 300000;
-const WATCHDOG_INTERVAL_MS = 15000;
+const STALE_ACTIVITY_MS = 180000;
+const WATCHDOG_INTERVAL_MS = 10000;
 const MAX_BODY_BYTES = 32 * 1024;
 
 let activePort = CANDIDATE_PORTS[0];
@@ -232,13 +269,91 @@ let lastSessionId = null;
 let lastSnapshot = null;
 let lastActivity = null;
 let lastHeartbeatAt = 0;
+let activeSource = null;
+let voicePriority = true;
+const presenceSlots = new Map();
 let shuttingDown = false;
 
 function clientIdForMode(appMode) {
   return appMode === 'tracker' ? TRACKER_CLIENT_ID : READER_CLIENT_ID;
 }
 
+function purgeExpiredSlots(now = Date.now()) {
+  let removed = false;
+  for (const [src, entry] of presenceSlots.entries()) {
+    const ttl = SLOT_TTL_MS[src] || STALE_ACTIVITY_MS;
+    if (now - entry.updatedAt > ttl) {
+      presenceSlots.delete(src);
+      removed = true;
+    }
+  }
+  return removed;
+}
+
+function resolveEffectiveActivity(snap) {
+  const effectiveType =
+    voicePriority && (snap.source === 'reader' || snap.source === 'watch')
+      ? 0
+      : !voicePriority && (snap.source === 'reader' || snap.source === 'watch')
+        ? 3
+        : snap.activityType;
+  const activity = {
+    type: effectiveType,
+    details: snap.details,
+    state: snap.state,
+    largeImageKey: snap.coverUrl || logoUrlForMode(snap.appMode),
+    largeImageText: snap.largeText,
+  };
+  if (snap.appMode === 'reader') {
+    activity.smallImageKey = READER_LOGO_URL;
+    activity.smallImageText = snap.smallText || 'Membaca di Philia Reader';
+  } else if (snap.coverUrl || effectiveType === 3) {
+    activity.smallImageKey = snap.smallImageKey;
+    activity.smallImageText = snap.smallText;
+  }
+  if (!snap.paused && snap.startMs) {
+    activity.startTimestamp = new Date(snap.startMs);
+  }
+  return { activity, effectiveType };
+}
+
+function reconcileWinner(now = Date.now()) {
+  purgeExpiredSlots(now);
+  if (presenceSlots.size === 0) {
+    if (modeSwitchTimer) {
+      clearTimeout(modeSwitchTimer);
+      modeSwitchTimer = null;
+    }
+    activeSource = null;
+    lastSessionId = null;
+    lastSnapshot = null;
+    lastActivity = null;
+    lastHeartbeatAt = 0;
+    void applyDiscordActivity(null);
+    return;
+  }
+  let bestSrc = null;
+  let bestRank = 999;
+  for (const src of presenceSlots.keys()) {
+    const rank = PRIORITY_ORDER[src] ?? 99;
+    if (rank < bestRank) {
+      bestRank = rank;
+      bestSrc = src;
+    }
+  }
+  const entry = presenceSlots.get(bestSrc);
+  const { activity, effectiveType } = resolveEffectiveActivity(entry.snapshot);
+  activeSource = bestSrc;
+  lastSessionId = entry.sessionId;
+  lastSnapshot = { ...entry.snapshot, activityType: effectiveType };
+  lastActivity = activity;
+  lastHeartbeatAt = entry.updatedAt;
+  schedulePresenceSync(lastActivity, clientIdForMode(lastSnapshot.appMode));
+}
+
 function buildHealthPayload() {
+  purgeExpiredSlots();
+  const activeLabel = activeSource ? (SOURCE_LABELS[activeSource] || 'Philia Tracker') : 'Idle';
   return {
     ok: true,
     app: 'philia-companion',
@@ -248,9 +363,12 @@ function buildHealthPayload() {
     bridge: 'philia-reader',
     host: BRIDGE_HOST,
     port: activePort,
+    voicePriority,
+    activeSource,
+    activeLabel,
     discordConnected: discordReady,
     discordUser: rpc?.user?.username || null,
-    logoAssetKey: DEFAULT_ASSET_KEY,
+    logoAssetKey: READER_LOGO_URL,
     hasActivity: Boolean(lastActivity),
     discord: {
       state: discordReady
@@ -266,6 +384,9 @@ function buildHealthPayload() {
           active: true,
           sessionId: lastSessionId,
           appMode: lastSnapshot.appMode,
+          activeSource,
+          activeLabel,
+          voicePriority,
           activityType: lastSnapshot.activityType ?? 0,
           targetClientId: clientIdForMode(lastSnapshot.appMode),
           title: lastSnapshot.title,
@@ -275,10 +396,12 @@ function buildHealthPayload() {
           coverUrl: lastSnapshot.coverUrl,
           largeImage: lastSnapshot.coverUrl || lastSnapshot.largeImageKey,
           largeText: lastSnapshot.largeText,
-          smallImage: lastSnapshot.coverUrl ? lastSnapshot.smallImageKey : logoUrlForMode(lastSnapshot.appMode),
+          smallImage: lastSnapshot.appMode === 'reader'
+            ? READER_LOGO_URL
+            : (lastSnapshot.coverUrl ? lastSnapshot.smallImageKey : logoUrlForMode(lastSnapshot.appMode)),
           smallText: lastSnapshot.smallText,
           updatedAtUnix: Math.floor(lastHeartbeatAt / 1000),
-          staleTtlSeconds: Math.round(STALE_ACTIVITY_MS / 1000),
+          staleTtlSeconds: Math.round((SLOT_TTL_MS[activeSource] || STALE_ACTIVITY_MS) / 1000),
           heartbeatAgeSeconds:
             lastHeartbeatAt > 0
               ? Math.floor(Math.max(0, Date.now() - lastHeartbeatAt) / 1000)
@@ -288,6 +411,9 @@ function buildHealthPayload() {
           active: false,
           sessionId: null,
           appMode: null,
+          activeSource: null,
+          activeLabel: 'Idle',
+          voicePriority,
           activityType: 0,
           targetClientId: null,
           title: null,
@@ -504,13 +630,14 @@ function buildNormalizedPresence(body) {
     typeof rawMode === 'string' && rawMode.trim().toLowerCase() === 'tracker'
       ? 'tracker'
       : 'reader';
+  const source = normalizeSource(body, raw, appMode);
   const brand = appMode === 'tracker' ? 'Philia Tracker' : 'Philia Reader';
   const activityType = normalizeActivityType(
     raw.activityType ?? raw.type ?? body?.activityType ?? body?.type
   );
   const state = sanitizeText(
     raw.state,
-    appMode === 'tracker' ? 'Tracking Immersion' : raw.paused || raw.trackerPaused ? 'Paused' : 'Reading',
+    appMode === 'tracker' ? 'Tracking Immersion' : raw.paused || raw.trackerPaused ? 'Paused' : 'Membaca',
     128
   );
   const paused =
@@ -524,18 +651,32 @@ function buildNormalizedPresence(body) {
       coverUrl = cand;
     }
   }
-  const largeImageKey = resolveLogoKey(raw.largeImageKey || raw.largeImage, appMode);
-  const smallImageKey = resolveLogoKey(raw.smallImageKey || raw.smallImage, appMode);
-  const largeText = sanitizeText(
-    raw.largeText || raw.largeImageText,
-    coverUrl ? details : brand,
+  const largeImageKey = appMode === 'reader'
+    ? (coverUrl || READER_LOGO_URL)
+    : resolveLogoKey(raw.largeImageKey || raw.largeImage, appMode);
+  const smallImageKey = appMode === 'reader'
+    ? READER_LOGO_URL
+    : resolveLogoKey(raw.smallImageKey || raw.smallImage, appMode);
+  const rawLargeText = sanitizeText(raw.largeText || raw.largeImageText, '', 128);
+  const largeText = appMode === 'reader'
+    ? sanitizeText(
+        rawLargeText
+          ? (rawLargeText.toLowerCase().startsWith('philia reader') ? rawLargeText : `Philia Reader · ${rawLargeText}`)
+          : `Philia Reader · ${details}`,
+        'Philia Reader',
+        128
+      )
+    : sanitizeText(rawLargeText, coverUrl ? details : brand, 128);
+  const smallText = sanitizeText(
+    raw.smallText || raw.smallImageText,
+    appMode === 'reader' ? 'Membaca di Philia Reader' : brand,
     128
   );
-  const smallText = sanitizeText(raw.smallText || raw.smallImageText, brand, 128);
   const startMs = paused ? null : normalizeUnixMs(raw.startTimestamp ?? raw.timerStartedAtUnix);
 
   const snapshot = {
     appMode,
+    source,
     activityType,
     title,
     details,
@@ -549,39 +690,25 @@ function buildNormalizedPresence(body) {
     startMs,
   };
 
-  const activity = {
-    type: activityType,
-    details,
-    state,
-    largeImageKey: coverUrl || logoUrlForMode(appMode),
-    largeImageText: largeText,
-  };
-
-  if (coverUrl || activityType === 3) {
-    activity.smallImageKey = smallImageKey;
-    activity.smallImageText = smallText;
-  }
-
-  if (!paused && startMs) {
-    activity.startTimestamp = new Date(startMs);
-  }
-
+  const { activity } = resolveEffectiveActivity(snapshot);
   return { snapshot, activity };
 }
 
-function clearPresenceForSession(sessionId) {
-  if (sessionId && lastSessionId && sessionId !== lastSessionId) {
-    return;
+function clearPresenceForSession(sessionId, source = null) {
+  const normSrc = typeof source === 'string' && source.trim() ? source.trim().toLowerCase() : null;
+  if (normSrc) {
+    const existing = presenceSlots.get(normSrc);
+    if (existing && (!sessionId || !existing.sessionId || existing.sessionId === sessionId)) {
+      presenceSlots.delete(normSrc);
+    }
+  } else if (sessionId) {
+    for (const [src, entry] of presenceSlots.entries()) {
+      if (entry.sessionId === sessionId) presenceSlots.delete(src);
+    }
+  } else {
+    presenceSlots.clear();
   }
-  if (modeSwitchTimer) {
-    clearTimeout(modeSwitchTimer);
-    modeSwitchTimer = null;
-  }
-  lastSessionId = null;
-  lastSnapshot = null;
-  lastActivity = null;
-  lastHeartbeatAt = 0;
-  void applyDiscordActivity(null);
+  reconcileWinner();
 }
 
 const server = http.createServer(async (req, res) => {
@@ -633,8 +760,10 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'DELETE' && cleanPath.startsWith('/v1/presence/')) {
+    const u = new URL(req.url || '/', `http://${BRIDGE_HOST}:${activePort}`);
     const sessionId = decodeURIComponent(cleanPath.slice('/v1/presence/'.length)).trim();
-    clearPresenceForSession(sessionId || null);
+    const src = u.searchParams.get('source') || null;
+    clearPresenceForSession(sessionId || null, src);
     sendJson(req, res, 200, buildHealthPayload());
     return;
   }
@@ -651,40 +780,58 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    if (cleanPath === '/v1/config' || cleanPath === '/config') {
+      if (typeof payload?.voicePriority === 'boolean') {
+        voicePriority = payload.voicePriority;
+        reconcileWinner();
+      }
+      sendJson(req, res, 200, buildHealthPayload());
+      return;
+    }
+
     if (cleanPath === '/v1/presence' || cleanPath === '/presence') {
+      if (typeof payload?.voicePriority === 'boolean') {
+        voicePriority = payload.voicePriority;
+      }
       if (payload?.enabled === false) {
-        clearPresenceForSession(payload?.sessionId || null);
+        clearPresenceForSession(payload?.sessionId || null, payload?.source || null);
       } else {
-        const { snapshot, activity } = buildNormalizedPresence(payload);
-        lastSessionId =
+        const { snapshot } = buildNormalizedPresence(payload);
+        let src = snapshot.source;
+        purgeExpiredSlots();
+        if (src === 'youtube' || src === 'extension-youtube') {
+          if (presenceSlots.has('watch')) {
+            sendJson(req, res, 200, buildHealthPayload());
+            return;
+          }
+          src = 'watch';
+          snapshot.source = 'watch';
+        }
+        const sid =
           typeof payload?.sessionId === 'string' && payload.sessionId.trim()
             ? payload.sessionId.trim()
-            : lastSessionId;
-        lastSnapshot = snapshot;
-        lastActivity = activity;
-        lastHeartbeatAt = Date.now();
-        schedulePresenceSync(lastActivity, clientIdForMode(snapshot.appMode));
+            : null;
+        presenceSlots.set(src, { snapshot, sessionId: sid, updatedAt: Date.now() });
+        reconcileWinner();
       }
       sendJson(req, res, 200, buildHealthPayload());
       return;
     }
 
     if (cleanPath === '/v1/presence/reset-timer') {
-      if (lastSnapshot && lastActivity) {
+      if (lastSnapshot && activeSource && presenceSlots.has(activeSource)) {
         const nextMs = normalizeUnixMs(payload?.updatedAtUnix) || Date.now();
-        lastSnapshot.startMs = nextMs;
-        if (!lastSnapshot.paused) {
-          lastActivity.startTimestamp = new Date(nextMs);
-        }
-        lastHeartbeatAt = Date.now();
-        schedulePresenceSync(lastActivity, clientIdForMode(snapshot.appMode));
+        const entry = presenceSlots.get(activeSource);
+        entry.snapshot.startMs = nextMs;
+        entry.updatedAt = Date.now();
+        reconcileWinner();
       }
       sendJson(req, res, 200, buildHealthPayload());
       return;
     }
 
     if (cleanPath === '/v1/presence/clear' || cleanPath === '/clear') {
-      clearPresenceForSession(payload?.sessionId || null);
+      clearPresenceForSession(payload?.sessionId || null, payload?.source || null);
       sendJson(req, res, 200, buildHealthPayload());
       return;
     }
@@ -747,17 +894,8 @@ wss.on('connection', (ws) => {
 });
 
 const watchdogTimer = setInterval(() => {
-  if (
-    lastActivity &&
-    wss.clients.size === 0 &&
-    lastHeartbeatAt > 0 &&
-    Date.now() - lastHeartbeatAt > STALE_ACTIVITY_MS
-  ) {
-    lastSessionId = null;
-    lastSnapshot = null;
-    lastActivity = null;
-    lastHeartbeatAt = 0;
-    void clearDiscordActivity();
+  if (purgeExpiredSlots()) {
+    reconcileWinner();
   } else if (lastActivity && lastSnapshot && !discordReady && !rpcConnecting) {
     void applyDiscordActivity(lastActivity, clientIdForMode(lastSnapshot.appMode));
   }

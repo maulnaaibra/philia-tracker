@@ -1,7 +1,7 @@
 {
-  "version": "1.2.4",
-  "sha256": "0a3bd7cf99faae117d1b5117192c2d1ef0d88ad36f29d4007ea8edf438950fd9",
+  "version": "1.2.5",
+  "sha256": "e9d93dfb3384773d992f90595003d39ba9beed6db123a0f021d10f1f1e3ab597",
   "download_url": "https://philiatracker.my.id/anki-addon/philia-tracker.ankiaddon",
-  "changelog": "Koneksi otomatis 1-klik dari web Philia Tracker (auto-pairing dan sinkronisasi langsung tanpa salin token manual).",
-  "updated_at": "2026-12-29T05:26:27.050Z"
+  "changelog": "Koordinator prioritas tunggal Discord RPC (Philia Reader > Video Immersion > Anki Review), auto-clear saat Anki idle, ikon rpc-reading.png, dan toggle Prioritas Voice Channel.",
+  "updated_at": "2026-12-29T09:04:02.598Z"
 }

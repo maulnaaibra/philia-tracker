@@ -3,6 +3,6 @@
   "name": "Philia Tracker",
   "mod": 1798470000,
   "min_point_version": 231000,
-  "human_version": "1.2.4",
-  "changelog": "Koneksi otomatis 1-klik dari web Philia Tracker (auto-pairing dan sinkronisasi langsung tanpa salin token manual)."
+  "human_version": "1.2.5",
+  "changelog": "Koordinator prioritas tunggal Discord RPC (Philia Reader > Video Immersion > Anki Review), auto-clear saat Anki idle, ikon rpc-reading.png, dan toggle Prioritas Voice Channel."
 }

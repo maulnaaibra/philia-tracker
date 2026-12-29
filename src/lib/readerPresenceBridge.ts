@@ -8,7 +8,7 @@ export const LOCAL_DISCORD_BRIDGE_URL = 'http://127.0.0.1:8766';
 export const LOCAL_DISCORD_TRACKER_LOGO_URL =
   'https://philiatracker.my.id/philia-tracker-logo.png';
 export const LOCAL_DISCORD_READER_ICON_URL =
-  'https://philiatracker.my.id/philia-reader-icon.png';
+  'https://philiatracker.my.id/icons/rpc-reading.png';
 export const LOCAL_DISCORD_LOGO_ASSET_KEY = LOCAL_DISCORD_READER_ICON_URL;
 
 const DISCORD_PREFS_STORAGE_KEY = 'philia_discord_companion_prefs_v1';
@@ -20,16 +20,19 @@ const MIN_HEARTBEAT_GAP_MS = 10000;
 const PAUSE_DEBOUNCE_MS = 1500;
 
 export type DiscordPresenceAppMode = 'reader' | 'tracker';
+export type DiscordPresenceSource = 'reader' | 'watch' | 'audio' | 'anki' | 'tracker';
 export type DiscordActivityType = 0 | 2 | 3 | 5;
 export type DiscordActivityStyle = 'auto' | 'voice_icon';
 
 export interface PhiliaReaderPresencePayload {
   active: boolean;
   appMode?: DiscordPresenceAppMode;
+  source?: DiscordPresenceSource;
   activityType?: DiscordActivityType;
   title?: string;
   chapter?: number;
   totalChapters?: number;
+  progressPct?: number;
   state?: 'reading' | 'paused';
   statusText?: string;
   startTimestamp?: number;
@@ -66,6 +69,10 @@ export interface DiscordPresenceRuntimeState {
   lastError: string | null;
   checkedAt: number | null;
   isSharing: boolean;
+  activeSource: DiscordPresenceSource | null;
+  activeLabel: string | null;
+  activeTitle: string | null;
+  voicePriority: boolean;
 }
 
 interface CompanionHealthResponse {
@@ -76,6 +83,9 @@ interface CompanionHealthResponse {
   kind?: string;
   bridge?: string;
   port?: number;
+  voicePriority?: boolean;
+  activeSource?: DiscordPresenceSource | null;
+  activeLabel?: string | null;
   paired?: boolean;
   hasSyncToken?: boolean;
   lastSyncedAt?: string | null;
@@ -85,10 +95,19 @@ interface CompanionHealthResponse {
     state?: string;
     lastError?: string | null;
   };
+  presence?: {
+    active?: boolean;
+    activeSource?: DiscordPresenceSource | null;
+    activeLabel?: string | null;
+    voicePriority?: boolean;
+    title?: string | null;
+    details?: string | null;
+  };
 }
 
 interface LocalDiscordBridgeActivity {
   appMode: DiscordPresenceAppMode;
+  source: DiscordPresenceSource;
   activityType: DiscordActivityType;
   type: DiscordActivityType;
   title: string;
@@ -115,7 +134,7 @@ declare global {
 const DEFAULT_PREFS: DiscordPresencePrefs = {
   enabled: true,
   privacyMode: false,
-  activityStyle: 'auto',
+  activityStyle: 'voice_icon',
 };
 
 function generateSessionId(): string {
@@ -139,7 +158,7 @@ export function loadDiscordPresencePrefs(): DiscordPresencePrefs {
       privacyMode:
         typeof parsed.privacyMode === 'boolean' ? parsed.privacyMode : false,
       activityStyle:
-        parsed.activityStyle === 'voice_icon' ? 'voice_icon' : 'auto',
+        parsed.activityStyle === 'auto' ? 'auto' : 'voice_icon',
     };
   } catch {
     return { ...DEFAULT_PREFS };
@@ -176,6 +195,10 @@ let runtimeState: DiscordPresenceRuntimeState = {
   lastError: null,
   checkedAt: null,
   isSharing: false,
+  activeSource: null,
+  activeLabel: null,
+  activeTitle: null,
+  voicePriority: currentPrefs.activityStyle === 'voice_icon',
 };
 
 const stateListeners = new Set<(state: DiscordPresenceRuntimeState) => void>();
@@ -331,6 +354,8 @@ function buildLocalDiscordActivity(
 
   const appMode: DiscordPresenceAppMode =
     payload.appMode === 'tracker' ? 'tracker' : 'reader';
+  const source: DiscordPresenceSource =
+    payload.source ?? (appMode === 'reader' ? 'reader' : 'tracker');
   const activityType = resolveActivityType(appMode, payload.activityType);
   const paused = Boolean(effectivePaused || payload.state === 'paused');
   const statusLabel =
@@ -361,6 +386,7 @@ function buildLocalDiscordActivity(
         : 'Membaca di Philia Reader';
     return {
       appMode,
+      source,
       activityType,
       type: activityType,
       title: privacyTitle,
@@ -374,7 +400,8 @@ function buildLocalDiscordActivity(
       largeImageKey: modeLogoUrl,
       largeText: fallbackTitle,
       smallImageKey: modeLogoUrl,
-      smallText: fallbackTitle,
+      smallText:
+        appMode === 'reader' ? 'Membaca di Philia Reader' : fallbackTitle,
       updatedAtUnix: nowSec,
     };
   }
@@ -396,15 +423,20 @@ function buildLocalDiscordActivity(
       payload.totalChapters > 0
         ? Math.floor(payload.totalChapters)
         : 0;
+    const pct =
+      typeof payload.progressPct === 'number' && Number.isFinite(payload.progressPct)
+        ? Math.max(0, Math.min(100, Math.round(payload.progressPct)))
+        : null;
+    const pctSuffix = pct !== null ? ` (${pct}%)` : '';
 
     if (chapter > 0 && totalChapters > 0) {
       stateText = paused
-        ? `Bab ${chapter}/${totalChapters} · Paused`
-        : `Membaca · Bab ${chapter}/${totalChapters}`;
+        ? `Paused · Bab ${chapter}/${totalChapters}${pctSuffix}`
+        : `Membaca · Bab ${chapter}/${totalChapters}${pctSuffix}`;
     } else if (chapter > 0) {
       stateText = paused
-        ? `Bab ${chapter} · Paused`
-        : `Membaca · Bab ${chapter}`;
+        ? `Paused · Bab ${chapter}${pctSuffix}`
+        : `Membaca · Bab ${chapter}${pctSuffix}`;
     }
   }
 
@@ -416,12 +448,22 @@ function buildLocalDiscordActivity(
 
   const title = clampText(payload.title || fallbackTitle, 128);
   const largeText = clampText(
-    payload.largeText || (coverUrl ? title : fallbackTitle),
+    payload.largeText ||
+      (appMode === 'reader'
+        ? `Philia Reader · ${title}`
+        : coverUrl
+          ? title
+          : fallbackTitle),
     128
   );
-  const smallText = clampText(payload.smallText || fallbackTitle, 128);
+  const smallText = clampText(
+    payload.smallText ||
+      (appMode === 'reader' ? 'Membaca di Philia Reader' : fallbackTitle),
+    128
+  );
   return {
     appMode,
+    source,
     activityType,
     type: activityType,
     title,
@@ -462,6 +504,7 @@ function getEffectivePayload(): PhiliaReaderPresencePayload | null {
     return {
       ...rawBookPayload,
       appMode: 'reader',
+      source: 'reader',
       activityType: resolveActivityType('reader', rawBookPayload.activityType),
     };
   }
@@ -469,6 +512,7 @@ function getEffectivePayload(): PhiliaReaderPresencePayload | null {
     return {
       ...rawWatchPayload,
       appMode: 'tracker',
+      source: 'watch',
       activityType: resolveActivityType('tracker', rawWatchPayload.activityType ?? 3),
     };
   }
@@ -476,6 +520,7 @@ function getEffectivePayload(): PhiliaReaderPresencePayload | null {
     return {
       ...rawAudioPayload,
       appMode: 'tracker',
+      source: 'audio',
       activityType: resolveActivityType('tracker', rawAudioPayload.activityType ?? 2),
     };
   }
@@ -483,6 +528,7 @@ function getEffectivePayload(): PhiliaReaderPresencePayload | null {
     return {
       ...rawTrackerPayload,
       appMode: 'tracker',
+      source: 'tracker',
       activityType: resolveActivityType('tracker', rawTrackerPayload.activityType ?? 3),
     };
   }
@@ -898,6 +944,24 @@ export async function triggerLocalAnkiAddonSync(): Promise<{
   };
 }
 
+function applyHealthToState(health: CompanionHealthResponse): void {
+  const pres = health.presence;
+  emitState({
+    status: mapHealthToStatus(health),
+    lastError: health.discord?.lastError || null,
+    checkedAt: Date.now(),
+    activeSource: (health.activeSource ?? pres?.activeSource ?? null) as DiscordPresenceSource | null,
+    activeLabel: health.activeLabel ?? pres?.activeLabel ?? (pres?.active ? 'Philia Tracker' : 'Idle'),
+    activeTitle: pres?.active ? (pres.title ?? pres.details ?? null) : null,
+    voicePriority:
+      typeof health.voicePriority === 'boolean'
+        ? health.voicePriority
+        : typeof pres?.voicePriority === 'boolean'
+          ? pres.voicePriority
+          : currentPrefs.activityStyle === 'voice_icon',
+  });
+}
+
 async function companionRequest(
   path: string,
   method: 'POST' | 'DELETE',
@@ -924,11 +988,7 @@ async function companionRequest(
         try {
           const parsed = JSON.parse(bridged.text) as CompanionHealthResponse;
           if (isValidHealthResponse(parsed)) {
-            emitState({
-              status: mapHealthToStatus(parsed),
-              lastError: parsed.discord?.lastError || null,
-              checkedAt: Date.now(),
-            });
+            applyHealthToState(parsed);
           }
         } catch {
           // ignore parse error
@@ -955,11 +1015,7 @@ async function companionRequest(
     try {
       const parsed = (await res.json()) as CompanionHealthResponse;
       if (isValidHealthResponse(parsed)) {
-        emitState({
-          status: mapHealthToStatus(parsed),
-          lastError: parsed.discord?.lastError || null,
-          checkedAt: Date.now(),
-        });
+        applyHealthToState(parsed);
       }
     } catch {
       // ignore empty JSON body
@@ -998,6 +1054,8 @@ async function sendPresencePayload(
     protocol: COMPANION_PROTOCOL_VERSION,
     sessionId: tabSessionId,
     appMode: activity.appMode,
+    source: activity.source,
+    voicePriority: currentPrefs.activityStyle === 'voice_icon',
     activityType: activity.activityType,
     enabled: true,
     activity,
@@ -1005,18 +1063,20 @@ async function sendPresencePayload(
   emitState({ isSharing: ok && Boolean(activity) });
 }
 
-function sendClearRequest(keepalive: boolean): void {
+function sendClearRequest(keepalive: boolean, source?: DiscordPresenceSource): void {
   if (typeof window === 'undefined') return;
   const port = activePort || 8766;
+  const query = source ? `?source=${encodeURIComponent(source)}` : '';
   if (keepalive) {
     try {
       if (
         typeof navigator !== 'undefined' &&
         typeof navigator.sendBeacon === 'function'
       ) {
-        const blob = new Blob([JSON.stringify({ sessionId: tabSessionId })], {
-          type: 'text/plain',
-        });
+        const blob = new Blob(
+          [JSON.stringify({ sessionId: tabSessionId, ...(source ? { source } : {}) })],
+          { type: 'text/plain' }
+        );
         if (
           navigator.sendBeacon(
             `http://127.0.0.1:${port}/v1/presence/clear`,
@@ -1030,7 +1090,7 @@ function sendClearRequest(keepalive: boolean): void {
       // fall through
     }
     void companionRequest(
-      `/v1/presence/${encodeURIComponent(tabSessionId)}`,
+      `/v1/presence/${encodeURIComponent(tabSessionId)}${query}`,
       'DELETE',
       undefined,
       true
@@ -1039,12 +1099,14 @@ function sendClearRequest(keepalive: boolean): void {
   }
 
   void companionRequest(
-    `/v1/presence/${encodeURIComponent(tabSessionId)}`,
+    `/v1/presence/${encodeURIComponent(tabSessionId)}${query}`,
     'DELETE',
     undefined,
     false
   );
-  emitState({ isSharing: false });
+  if (!source) {
+    emitState({ isSharing: false, activeSource: null, activeLabel: 'Idle', activeTitle: null });
+  }
 }
 
 function sendHeartbeatTick(force = false): void {
@@ -1176,11 +1238,16 @@ export function saveDiscordPresencePrefs(
     sendClearRequest(false);
     emitState({ status: 'disabled', isSharing: false });
   } else {
+    if (patch.activityStyle !== undefined) {
+      void companionRequest('/v1/config', 'POST', {
+        voicePriority: currentPrefs.activityStyle === 'voice_icon',
+      });
+    }
     void probeDiscordCompanion(true);
     if (getEffectivePayload()) {
       pushCurrentEffectiveState();
     } else {
-      emitState({});
+      emitState({ voicePriority: currentPrefs.activityStyle === 'voice_icon' });
     }
   }
   return currentPrefs;
@@ -1266,6 +1333,7 @@ export function clearReaderPresence(): void {
 
   if (getEffectivePayload() && currentPrefs.enabled) {
     // Seamless fallback back to Watch / Audio / Philia Tracker when Reader closes
+    sendClearRequest(false, 'reader');
     pushCurrentEffectiveState();
     return;
   }
@@ -1273,7 +1341,7 @@ export function clearReaderPresence(): void {
   latestBridgeActivity = null;
   stopHeartbeat();
   writePresenceSnapshot({ active: false });
-  sendClearRequest(false);
+  sendClearRequest(false, 'reader');
 }
 
 export function publishWatchPresence(
@@ -1306,6 +1374,7 @@ export function clearWatchPresence(): void {
   if (rawBookPayload && rawBookPayload.active === true) return;
 
   if (getEffectivePayload() && currentPrefs.enabled) {
+    sendClearRequest(false, 'watch');
     pushCurrentEffectiveState();
     return;
   }
@@ -1313,7 +1382,7 @@ export function clearWatchPresence(): void {
   latestBridgeActivity = null;
   stopHeartbeat();
   writePresenceSnapshot({ active: false });
-  sendClearRequest(false);
+  sendClearRequest(false, 'watch');
 }
 
 export function publishAudioPresence(
@@ -1356,6 +1425,7 @@ export function clearAudioPresence(): void {
   }
 
   if (getEffectivePayload() && currentPrefs.enabled) {
+    sendClearRequest(false, 'audio');
     pushCurrentEffectiveState();
     return;
   }
@@ -1363,7 +1433,7 @@ export function clearAudioPresence(): void {
   latestBridgeActivity = null;
   stopHeartbeat();
   writePresenceSnapshot({ active: false });
-  sendClearRequest(false);
+  sendClearRequest(false, 'audio');
 }
 
 export function publishTrackerPresence(
@@ -1404,13 +1474,14 @@ export function clearTrackerPresence(): void {
   rawTrackerPayload = null;
 
   if (getEffectivePayload() && currentPrefs.enabled) {
+    sendClearRequest(false, 'tracker');
     return;
   }
 
   latestBridgeActivity = null;
   stopHeartbeat();
   writePresenceSnapshot({ active: false });
-  sendClearRequest(false);
+  sendClearRequest(false, 'tracker');
 }
 
 if (typeof window !== 'undefined') {

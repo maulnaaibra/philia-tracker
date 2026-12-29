@@ -2487,6 +2487,7 @@ export const WatchLearnSection: React.FC = () => {
       publishWatchPresence({
         active: true,
         appMode: 'tracker',
+        source: 'watch',
         activityType: 3,
         title: videoTitle,
         statusText,

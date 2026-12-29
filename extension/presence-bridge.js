@@ -45,6 +45,10 @@
     }
     const payload = {
       active: true,
+      appMode: raw.appMode === 'tracker' ? 'tracker' : 'reader',
+      ...(typeof raw.source === 'string' && raw.source.trim()
+        ? { source: raw.source.trim().toLowerCase() }
+        : {}),
       title: typeof raw.title === 'string' ? raw.title.trim().slice(0, 128) : 'Philia Reader',
       state: raw.state === 'paused' ? 'paused' : 'reading',
     };

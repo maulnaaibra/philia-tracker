@@ -143,11 +143,34 @@ def _fetch_audio_payload(
 TRACKER_CLIENT_ID = "1577000048607105204"
 READER_CLIENT_ID = "1586982843488141324"
 TRACKER_LOGO_URL = "https://philiatracker.my.id/philia-tracker-logo.png"
-READER_LOGO_URL = "https://philiatracker.my.id/philia-reader-icon.png"
+READER_LOGO_URL = "https://philiatracker.my.id/icons/rpc-reading.png"
 LEGACY_LOGO_URL = "https://philiatracker.my.id/philia-reader-logo.png"
+LEGACY_READER_LOGO_URL = "https://philiatracker.my.id/philia-reader-icon.png"
 VALID_ACTIVITY_TYPES = (0, 2, 3, 5)
-MODE_SWITCH_DEBOUNCE_SEC = 1.5
+MODE_SWITCH_DEBOUNCE_SEC = 1.2
 CLIENT_SWITCH_COOLDOWN_SEC = 0.5
+
+PRIORITY_ORDER: Dict[str, int] = {
+    "reader": 1,
+    "watch": 2,
+    "audio": 3,
+    "anki": 4,
+    "tracker": 5,
+}
+SLOT_TTL_SEC: Dict[str, float] = {
+    "reader": 180.0,
+    "watch": 180.0,
+    "audio": 180.0,
+    "anki": 60.0,
+    "tracker": 180.0,
+}
+SOURCE_LABELS: Dict[str, str] = {
+    "reader": "Philia Reader",
+    "watch": "Video Immersion",
+    "audio": "Audio Immersion",
+    "anki": "Anki",
+    "tracker": "Philia Tracker",
+}
 
 
 def _logo_url_for_mode(app_mode: str) -> str:
@@ -167,7 +190,25 @@ def _normalize_activity_type(raw_val: Any) -> int:
 def _is_mode_logo_url(url: Optional[str]) -> bool:
     if not url:
         return False
-    return url in (TRACKER_LOGO_URL, READER_LOGO_URL, LEGACY_LOGO_URL)
+    return url in (TRACKER_LOGO_URL, READER_LOGO_URL, LEGACY_LOGO_URL, LEGACY_READER_LOGO_URL)
+
+
+def _normalize_source(body: Dict[str, Any], raw_activity: Dict[str, Any], app_mode: str) -> str:
+    raw_src = raw_activity.get("source") or body.get("source") or ""
+    if isinstance(raw_src, str):
+        s = raw_src.strip().lower()
+        if s in ("reader", "watch", "audio", "anki", "tracker", "youtube", "extension-youtube"):
+            return s
+    if app_mode == "reader":
+        return "reader"
+    act_type = _normalize_activity_type(
+        raw_activity.get("activityType") if raw_activity.get("activityType") is not None else raw_activity.get("type")
+    )
+    if act_type == 2:
+        return "audio"
+    if act_type == 3:
+        return "watch"
+    return "tracker"
 
 
 def _resolve_cover_and_small(
@@ -179,14 +220,20 @@ def _resolve_cover_and_small(
         cand = _sanitize_cover_url(raw.get("largeImage") or raw.get("largeImageKey"))
         if cand and not _is_mode_logo_url(cand):
             cover = cand
+    if app_mode == "reader":
+        return cover, READER_LOGO_URL
     small_cand = _sanitize_cover_url(raw.get("smallImage") or raw.get("smallImageKey"))
-    small_url = small_cand if (small_cand and small_cand != LEGACY_LOGO_URL) else mode_logo
+    small_url = (
+        small_cand
+        if (small_cand and small_cand not in (LEGACY_LOGO_URL, LEGACY_READER_LOGO_URL))
+        else mode_logo
+    )
     return cover, small_url
 
 BIND_HOST = "127.0.0.1"
 CANDIDATE_PORTS = (8766, 8767, 8768, 8769, 8770)
-WATCHDOG_INTERVAL_SEC = 15.0
-STALE_ACTIVITY_SEC = 300.0
+WATCHDOG_INTERVAL_SEC = 10.0
+STALE_ACTIVITY_SEC = 180.0
 MAX_BODY_BYTES = 32 * 1024
 
 EXACT_ALLOWED_ORIGINS = {
@@ -517,6 +564,9 @@ class PresenceState:
     def __init__(self, ipc: DiscordIpcClient) -> None:
         self._ipc = ipc
         self._lock = threading.RLock()
+        self._slots: Dict[str, Dict[str, Any]] = {}
+        self._voice_priority: bool = True
+        self._active_source: Optional[str] = None
         self._session_id: Optional[str] = None
         self._current_raw: Optional[Dict[str, Any]] = None
         self._last_heartbeat = 0.0
@@ -535,39 +585,88 @@ class PresenceState:
         self._switch_gen += 1
         self._switching = False
 
+    def _purge_expired_unlocked(self, now: float) -> bool:
+        removed = False
+        expired_keys = [
+            src
+            for src, entry in self._slots.items()
+            if (now - float(entry.get("updatedAt") or 0.0)) > SLOT_TTL_SEC.get(src, STALE_ACTIVITY_SEC)
+        ]
+        for key in expired_keys:
+            self._slots.pop(key, None)
+            removed = True
+        return removed
+
+    def _resolve_winner_unlocked(self, now: float) -> Tuple[Optional[str], Optional[Dict[str, Any]]]:
+        self._purge_expired_unlocked(now)
+        if not self._slots:
+            return None, None
+        winner_src = min(
+            self._slots.keys(),
+            key=lambda s: PRIORITY_ORDER.get(s, 99),
+        )
+        entry = self._slots[winner_src]
+        return winner_src, dict(entry["data"])
+
     def _to_discord_activity(self, raw: Dict[str, Any]) -> Dict[str, Any]:
         app_mode = "tracker" if raw.get("appMode") == "tracker" else "reader"
+        source = str(raw.get("source") or app_mode)
         brand_label = "Philia Tracker" if app_mode == "tracker" else "Philia Reader"
-        activity_type = _normalize_activity_type(
+        base_type = _normalize_activity_type(
             raw.get("activityType") if raw.get("activityType") is not None else raw.get("type")
         )
+        if self._voice_priority and source in ("reader", "watch"):
+            activity_type = 0
+        elif not self._voice_priority and source in ("reader", "watch"):
+            activity_type = 3
+        else:
+            activity_type = base_type
+
         details = _clamp_text(raw.get("details") or raw.get("title"), brand_label)
         state_preview = str(raw.get("state") or "")
         paused = bool(raw.get("paused") or raw.get("trackerPaused")) or ("paused" in state_preview.lower())
         default_state = (
             "Tracking Immersion"
             if app_mode == "tracker"
-            else ("Paused" if paused else "Reading")
+            else ("Paused" if paused else "Membaca")
         )
         state = _clamp_text(raw.get("state"), default_state)
         cover_url, small_url = _resolve_cover_and_small(raw, app_mode)
 
         logo_url = _logo_url_for_mode(app_mode)
-        large_text = _clamp_text(
-            raw.get("largeText") or raw.get("largeImageText"),
-            details if cover_url else brand_label,
-        )
-        small_text = _clamp_text(
-            raw.get("smallText") or raw.get("smallImageText"),
-            brand_label,
-        )
-        assets: Dict[str, str] = {
-            "large_image": cover_url or logo_url,
-            "large_text": large_text,
-        }
-        if cover_url or activity_type == 3:
-            assets["small_image"] = small_url
-            assets["small_text"] = small_text
+        if app_mode == "reader":
+            raw_large_text = str(raw.get("largeText") or raw.get("largeImageText") or "").strip()
+            if not raw_large_text:
+                raw_large_text = f"Philia Reader · {details}"
+            elif not raw_large_text.lower().startswith("philia reader"):
+                raw_large_text = f"Philia Reader · {raw_large_text}"
+            large_text = _clamp_text(raw_large_text, "Philia Reader")
+            small_text = _clamp_text(
+                raw.get("smallText") or raw.get("smallImageText"),
+                "Membaca di Philia Reader",
+            )
+            assets: Dict[str, str] = {
+                "large_image": cover_url or READER_LOGO_URL,
+                "large_text": large_text,
+                "small_image": READER_LOGO_URL,
+                "small_text": small_text,
+            }
+        else:
+            large_text = _clamp_text(
+                raw.get("largeText") or raw.get("largeImageText"),
+                details if cover_url else brand_label,
+            )
+            small_text = _clamp_text(
+                raw.get("smallText") or raw.get("smallImageText"),
+                brand_label,
+            )
+            assets = {
+                "large_image": cover_url or logo_url,
+                "large_text": large_text,
+            }
+            if cover_url or activity_type == 3:
+                assets["small_image"] = small_url
+                assets["small_text"] = small_text
 
         act: Dict[str, Any] = {
             "type": activity_type,
@@ -601,13 +700,54 @@ class PresenceState:
                 if gen == self._switch_gen:
                     self._switching = False
 
+    def _apply_winner_unlocked(self, now: float) -> Tuple[bool, Optional[threading.Timer], Optional[str], Optional[Dict[str, Any]], bool]:
+        winner_src, winner_data = self._resolve_winner_unlocked(now)
+        if not winner_src or not winner_data:
+            self._cancel_switch_timer_unlocked()
+            self._active_source = None
+            self._session_id = None
+            self._current_raw = None
+            self._last_heartbeat = 0.0
+            return False, None, None, None, True
+
+        self._active_source = winner_src
+        self._current_raw = winner_data
+        self._last_heartbeat = float(self._slots[winner_src].get("updatedAt") or now)
+        self._session_id = self._slots[winner_src].get("sessionId")
+        target_client_id = _client_id_for_mode(winner_data.get("appMode", "reader"))
+        discord_act = self._to_discord_activity(winner_data)
+
+        active_cid = self._ipc.active_client_id()
+        if (
+            self._ipc.is_connected()
+            and active_cid is not None
+            and active_cid != target_client_id
+        ):
+            self._cancel_switch_timer_unlocked()
+            gen = self._switch_gen
+            self._switching = True
+            timer = threading.Timer(
+                MODE_SWITCH_DEBOUNCE_SEC, self._run_debounced_switch, args=(gen,)
+            )
+            timer.daemon = True
+            self._switch_timer = timer
+            return True, timer, None, None, False
+
+        self._cancel_switch_timer_unlocked()
+        return False, None, target_client_id, discord_act, False
+
     def snapshot(self) -> Dict[str, Any]:
         with self._lock:
-            if not self._current_raw:
+            now = time.time()
+            self._purge_expired_unlocked(now)
+            if not self._current_raw or not self._active_source:
                 return {
                     "active": False,
                     "sessionId": None,
                     "appMode": None,
+                    "activeSource": None,
+                    "activeLabel": "Idle",
+                    "voicePriority": self._voice_priority,
                     "activityType": 0,
                     "targetClientId": None,
                     "switching": self._switching,
@@ -625,12 +765,20 @@ class PresenceState:
             app_mode = (
                 "tracker" if self._current_raw.get("appMode") == "tracker" else "reader"
             )
+            source = self._active_source
+            active_label = SOURCE_LABELS.get(source, "Philia Tracker")
             brand_label = "Philia Tracker" if app_mode == "tracker" else "Philia Reader"
-            activity_type = _normalize_activity_type(
+            base_type = _normalize_activity_type(
                 self._current_raw.get("activityType")
                 if self._current_raw.get("activityType") is not None
                 else self._current_raw.get("type")
             )
+            if self._voice_priority and source in ("reader", "watch"):
+                activity_type = 0
+            elif not self._voice_priority and source in ("reader", "watch"):
+                activity_type = 3
+            else:
+                activity_type = base_type
             cover_url, small_url = _resolve_cover_and_small(self._current_raw, app_mode)
             details = self._current_raw.get("details") or self._current_raw.get("title")
             large_text = _clamp_text(
@@ -639,12 +787,15 @@ class PresenceState:
             )
             small_text = _clamp_text(
                 self._current_raw.get("smallText") or self._current_raw.get("smallImageText"),
-                brand_label,
+                "Membaca di Philia Reader" if app_mode == "reader" else brand_label,
             )
             return {
                 "active": True,
                 "sessionId": self._session_id,
                 "appMode": app_mode,
+                "activeSource": source,
+                "activeLabel": active_label,
+                "voicePriority": self._voice_priority,
                 "activityType": activity_type,
                 "targetClientId": _client_id_for_mode(app_mode),
                 "switching": self._switching,
@@ -658,13 +809,13 @@ class PresenceState:
                 "coverUrl": cover_url,
                 "largeImage": cover_url or _logo_url_for_mode(app_mode),
                 "largeText": large_text,
-                "smallImage": small_url
-                if (cover_url or activity_type == 3)
-                else _logo_url_for_mode(app_mode),
+                "smallImage": READER_LOGO_URL if app_mode == "reader" else (
+                    small_url if (cover_url or activity_type == 3) else _logo_url_for_mode(app_mode)
+                ),
                 "smallText": small_text,
                 "updatedAtUnix": int(self._last_heartbeat),
-                "staleTtlSeconds": int(STALE_ACTIVITY_SEC),
-                "heartbeatAgeSeconds": int(max(0, time.time() - self._last_heartbeat))
+                "staleTtlSeconds": int(SLOT_TTL_SEC.get(source, STALE_ACTIVITY_SEC)),
+                "heartbeatAgeSeconds": int(max(0, now - self._last_heartbeat))
                 if self._last_heartbeat > 0
                 else None,
             }
@@ -683,6 +834,7 @@ class PresenceState:
             pairing = _addon_ui.get_pairing_status()
         except Exception:
             pass
+        snap = self.snapshot()
         return {
             "ok": True,
             "app": APP_ID,
@@ -690,22 +842,55 @@ class PresenceState:
             "version": updater.get_local_version(),
             "kind": "anki-addon",
             "port": self.port,
+            "voicePriority": self._voice_priority,
+            "activeSource": snap.get("activeSource"),
+            "activeLabel": snap.get("activeLabel"),
             "paired": bool(pairing.get("paired")),
             "hasSyncToken": bool(pairing.get("hasSyncToken")),
             "lastSyncedAt": pairing.get("lastSyncedAt"),
             "lastSyncSummary": pairing.get("lastSyncSummary"),
             "discord": self._ipc.status(),
-            "presence": self.snapshot(),
+            "presence": snap,
         }
+
+    def set_config(self, body: Dict[str, Any]) -> None:
+        if "voicePriority" not in body:
+            return
+        with self._lock:
+            self._voice_priority = bool(body.get("voicePriority"))
+            should_debounce, timer, target_cid, discord_act, should_clear = (
+                self._apply_winner_unlocked(time.time())
+            )
+        if should_clear:
+            self._ipc.set_activity(None)
+        elif should_debounce and timer is not None:
+            timer.start()
+        elif target_cid and discord_act is not None:
+            self._ipc.switch_and_set_activity(target_cid, discord_act)
 
     def update(self, body: Dict[str, Any]) -> None:
         raw_activity = body.get("activity") if isinstance(body.get("activity"), dict) else body
+        if "voicePriority" in body:
+            with self._lock:
+                self._voice_priority = bool(body.get("voicePriority"))
         if body.get("enabled") is False:
             self.clear()
             return
         app_mode = _normalize_app_mode(body, raw_activity)
+        source = _normalize_source(body, raw_activity, app_mode)
+        now = time.time()
+
+        with self._lock:
+            self._purge_expired_unlocked(now)
+            # Deduplicate raw YouTube extension events while Video Immersion is active
+            if source in ("youtube", "extension-youtube"):
+                if "watch" in self._slots:
+                    return
+                source = "watch"
+            if source not in PRIORITY_ORDER:
+                source = "reader" if app_mode == "reader" else "tracker"
+
         brand_label = "Philia Tracker" if app_mode == "tracker" else "Philia Reader"
-        target_client_id = _client_id_for_mode(app_mode)
         session_id = body.get("sessionId")
         raw_act_type = (
             raw_activity.get("activityType")
@@ -723,13 +908,14 @@ class PresenceState:
         )
         state_str = _clamp_text(
             raw_activity.get("state"),
-            "Tracking Immersion" if app_mode == "tracker" else "Reading",
+            "Tracking Immersion" if app_mode == "tracker" else "Membaca",
         )
         is_paused = bool(
             raw_activity.get("paused") or raw_activity.get("trackerPaused")
         ) or ("paused" in state_str.lower())
         normalized = {
             "appMode": app_mode,
+            "source": source,
             "activityType": _normalize_activity_type(raw_act_type),
             "title": _clamp_text(
                 raw_activity.get("title")
@@ -743,12 +929,12 @@ class PresenceState:
             "largeImage": cover_url or _logo_url_for_mode(app_mode),
             "largeText": _clamp_text(
                 raw_activity.get("largeText") or raw_activity.get("largeImageText"),
-                details if cover_url else brand_label,
+                f"Philia Reader · {details}" if app_mode == "reader" else (details if cover_url else brand_label),
             ),
-            "smallImage": small_url,
+            "smallImage": READER_LOGO_URL if app_mode == "reader" else small_url,
             "smallText": _clamp_text(
                 raw_activity.get("smallText") or raw_activity.get("smallImageText"),
-                brand_label,
+                "Membaca di Philia Reader" if app_mode == "reader" else brand_label,
             ),
             "paused": is_paused,
             "startTimestamp": None
@@ -758,34 +944,21 @@ class PresenceState:
                 or raw_activity.get("timerStartedAtUnix")
             ),
         }
-        discord_act = self._to_discord_activity(normalized)
-        should_debounce = False
-        timer: Optional[threading.Timer] = None
         with self._lock:
-            self._session_id = str(session_id) if session_id else self._session_id
-            self._current_raw = normalized
-            self._last_heartbeat = time.time()
-            active_cid = self._ipc.active_client_id()
-            if (
-                self._ipc.is_connected()
-                and active_cid is not None
-                and active_cid != target_client_id
-            ):
-                self._cancel_switch_timer_unlocked()
-                gen = self._switch_gen
-                self._switching = True
-                timer = threading.Timer(
-                    MODE_SWITCH_DEBOUNCE_SEC, self._run_debounced_switch, args=(gen,)
-                )
-                timer.daemon = True
-                self._switch_timer = timer
-                should_debounce = True
-            else:
-                self._cancel_switch_timer_unlocked()
-        if should_debounce and timer is not None:
+            self._slots[source] = {
+                "data": normalized,
+                "sessionId": str(session_id) if session_id else None,
+                "updatedAt": now,
+            }
+            should_debounce, timer, target_cid, discord_act, should_clear = (
+                self._apply_winner_unlocked(now)
+            )
+        if should_clear:
+            self._ipc.set_activity(None)
+        elif should_debounce and timer is not None:
             timer.start()
-        else:
-            self._ipc.switch_and_set_activity(target_client_id, discord_act)
+        elif target_cid and discord_act is not None:
+            self._ipc.switch_and_set_activity(target_cid, discord_act)
 
     def reset_timer(self, body: Dict[str, Any]) -> None:
         now_sec = _normalize_timestamp_sec(body.get("updatedAtUnix")) or int(time.time())
@@ -793,6 +966,9 @@ class PresenceState:
             if not self._current_raw or self._current_raw.get("paused"):
                 return
             self._current_raw["startTimestamp"] = now_sec
+            if self._active_source and self._active_source in self._slots:
+                self._slots[self._active_source]["data"]["startTimestamp"] = now_sec
+                self._slots[self._active_source]["updatedAt"] = time.time()
             self._last_heartbeat = time.time()
             target_client_id = _client_id_for_mode(
                 self._current_raw.get("appMode", "reader")
@@ -802,31 +978,46 @@ class PresenceState:
                 return
         self._ipc.switch_and_set_activity(target_client_id, discord_act)
 
-    def clear(self, session_id: Optional[str] = None) -> None:
+    def clear(self, session_id: Optional[str] = None, source: Optional[str] = None) -> None:
         with self._lock:
-            if session_id and self._session_id and session_id != self._session_id:
-                return
-            self._cancel_switch_timer_unlocked()
-            self._session_id = None
-            self._current_raw = None
-            self._last_heartbeat = 0.0
-        self._ipc.set_activity(None)
+            norm_src = source.strip().lower() if isinstance(source, str) and source.strip() else None
+            if norm_src:
+                entry = self._slots.get(norm_src)
+                if entry is not None:
+                    if not session_id or not entry.get("sessionId") or entry.get("sessionId") == session_id:
+                        self._slots.pop(norm_src, None)
+            elif session_id:
+                to_drop = [
+                    s for s, e in self._slots.items() if e.get("sessionId") == session_id
+                ]
+                for s in to_drop:
+                    self._slots.pop(s, None)
+            else:
+                self._slots.clear()
+
+            should_debounce, timer, target_cid, discord_act, should_clear = (
+                self._apply_winner_unlocked(time.time())
+            )
+        if should_clear:
+            self._ipc.set_activity(None)
+        elif should_debounce and timer is not None:
+            timer.start()
+        elif target_cid and discord_act is not None:
+            self._ipc.switch_and_set_activity(target_cid, discord_act)
 
     def clear_if_stale(self) -> None:
-        stale = False
+        now = time.time()
+        should_clear = False
         reassert_target: Optional[str] = None
         reassert_act: Optional[Dict[str, Any]] = None
+        should_debounce = False
+        timer: Optional[threading.Timer] = None
         with self._lock:
-            if (
-                self._current_raw is not None
-                and self._last_heartbeat > 0
-                and (time.time() - self._last_heartbeat) > STALE_ACTIVITY_SEC
-            ):
-                self._cancel_switch_timer_unlocked()
-                self._session_id = None
-                self._current_raw = None
-                self._last_heartbeat = 0.0
-                stale = True
+            removed = self._purge_expired_unlocked(now)
+            if removed:
+                should_debounce, timer, reassert_target, reassert_act, should_clear = (
+                    self._apply_winner_unlocked(now)
+                )
             elif (
                 self._current_raw is not None
                 and not self._switching
@@ -836,8 +1027,10 @@ class PresenceState:
                     self._current_raw.get("appMode", "reader")
                 )
                 reassert_act = self._to_discord_activity(self._current_raw)
-        if stale:
+        if should_clear:
             self._ipc.set_activity(None)
+        elif should_debounce and timer is not None:
+            timer.start()
         elif reassert_target and reassert_act is not None:
             self._ipc.switch_and_set_activity(reassert_target, reassert_act)
 
@@ -935,12 +1128,16 @@ def _make_handler(state: PresenceState):
                 state.update(body)
                 self._send_json(200, state.health_payload(force_probe=False))
                 return
+            if path in ("/v1/config", "/config"):
+                state.set_config(body)
+                self._send_json(200, state.health_payload(force_probe=False))
+                return
             if path == "/v1/presence/reset-timer":
                 state.reset_timer(body)
                 self._send_json(200, state.health_payload(force_probe=False))
                 return
             if path in ("/v1/presence/clear", "/clear"):
-                state.clear(body.get("sessionId"))
+                state.clear(body.get("sessionId"), body.get("source"))
                 self._send_json(200, state.health_payload(force_probe=False))
                 return
             if path == "/v1/pair":
@@ -978,10 +1175,13 @@ def _make_handler(state: PresenceState):
         def do_DELETE(self) -> None:
             if not self._check_origin():
                 return
-            path = urlparse(self.path).path
+            parsed = urlparse(self.path)
+            path = parsed.path
+            qs = parse_qs(parsed.query)
+            source = (qs.get("source", [""])[0] or "").strip() or None
             if path.startswith("/v1/presence/"):
                 session_id = unquote(path[len("/v1/presence/") :]).strip()
-                state.clear(session_id or None)
+                state.clear(session_id or None, source)
                 self._send_json(200, state.health_payload(force_probe=False))
                 return
             self._send_json(404, {"ok": False, "error": "Not found"})
@@ -1099,3 +1299,48 @@ def set_enabled(enabled: bool) -> bool:
         return start()
     stop()
     return True
+
+
+def report_anki_review(deck_name: str = "") -> None:
+    """Register/refresh Anki RPC slot ONLY during active card review."""
+    with _RUNTIME_LOCK:
+        runtime = _RUNTIME
+    if runtime is None:
+        return
+    clean_deck = (deck_name or "").strip()[:100]
+    state_label = f"Review · {clean_deck}" if clean_deck else "Reviewing cards"
+    try:
+        runtime.state.update(
+            {
+                "appMode": "tracker",
+                "source": "anki",
+                "sessionId": "anki-review",
+                "activity": {
+                    "appMode": "tracker",
+                    "source": "anki",
+                    "activityType": 0,
+                    "title": "Anki Review",
+                    "details": "Anki Review",
+                    "state": state_label,
+                    "startTimestamp": int(time.time()),
+                    "largeImage": TRACKER_LOGO_URL,
+                    "largeText": "Philia Tracker · Anki",
+                    "smallImage": TRACKER_LOGO_URL,
+                    "smallText": "Philia Tracker",
+                },
+            }
+        )
+    except Exception:
+        pass
+
+
+def clear_anki_activity() -> None:
+    """Immediately drop Anki slot when user leaves card review or goes idle."""
+    with _RUNTIME_LOCK:
+        runtime = _RUNTIME
+    if runtime is None:
+        return
+    try:
+        runtime.state.clear(session_id="anki-review", source="anki")
+    except Exception:
+        pass
