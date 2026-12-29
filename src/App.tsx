@@ -43,8 +43,7 @@ export function App() {
   return (
     <AuthProvider>
       <BrowserRouter basename={import.meta.env.BASE_URL}>
-        <AudioProvider>
-          <PhiliaToaster />
+        <PhiliaToaster />
         <AppErrorBoundary>
           <Suspense fallback={<RouteLoadingFallback />}>
             <Routes>
@@ -84,7 +83,8 @@ export function App() {
             </Routes>
           </Suspense>
         </AppErrorBoundary>
-        <FloatingAudioControl />
+        <AudioProvider>
+          <FloatingAudioControl />
         </AudioProvider>
       </BrowserRouter>
     </AuthProvider>

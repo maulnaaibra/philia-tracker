@@ -238,6 +238,27 @@ if (typeof window !== 'undefined') {
   window.setTimeout(() => void checkForNewVersion(), 600);
 }
 
+// Guard against transient unhandled promise rejections (extensions / aborted auth checks)
+if (typeof window !== 'undefined') {
+  window.addEventListener('unhandledrejection', (event) => {
+    const reason = event.reason;
+    const msg =
+      typeof reason === 'string'
+        ? reason
+        : reason instanceof Error
+          ? reason.message
+          : '';
+    if (
+      /abort|network|fetch|extension|receiving end|message port|resizeobserver/i.test(
+        msg
+      )
+    ) {
+      event.preventDefault();
+    }
+    console.warn('[app] unhandledrejection:', reason);
+  });
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <I18nProvider>

@@ -1,4 +1,5 @@
 import {
+  memo,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -72,7 +73,7 @@ function readStoredPos(key: string): FloatPos | null {
   }
 }
 
-export function FloatingAudioControl() {
+function FloatingAudioControlInner() {
   const location = useLocation();
   const {
     activeTrack,
@@ -142,8 +143,12 @@ export function FloatingAudioControl() {
 
   // Deteksi modal reader (fullscreen) yang di-portal langsung ke body supaya
   // kontrol backsound bisa naik di atasnya dan tidak nabrak tombol Prev/Lanjut.
+  // Jalankan hanya pada rute dashboard agar /login dan / tidak dibebani observer.
   useEffect(() => {
-    if (typeof document === 'undefined') return;
+    if (typeof document === 'undefined' || !onDashboardRoute) {
+      setReaderOpen(false);
+      return;
+    }
     const check = () => {
       const open = Boolean(
         document.querySelector('[data-novel-reader="true"]')
@@ -154,7 +159,7 @@ export function FloatingAudioControl() {
     const observer = new MutationObserver(check);
     observer.observe(document.body, { childList: true });
     return () => observer.disconnect();
-  }, []);
+  }, [onDashboardRoute]);
 
   // Simpan posisi hasil geser ke localStorage.
   useEffect(() => {
@@ -1024,3 +1029,5 @@ export function FloatingAudioControl() {
     </>
   );
 }
+
+export const FloatingAudioControl = memo(FloatingAudioControlInner);

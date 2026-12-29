@@ -324,8 +324,14 @@ export const AuthPage: React.FC = () => {
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
 
+  const rawFrom = (location.state as { from?: string } | null)?.from;
   const fromPath =
-    (location.state as { from?: string } | null)?.from || '/dashboard';
+    typeof rawFrom === 'string' &&
+    rawFrom.startsWith('/') &&
+    !rawFrom.startsWith('/login') &&
+    !rawFrom.startsWith('/auth/callback')
+      ? rawFrom
+      : '/dashboard';
 
   const initialModeParam = searchParams.get('mode');
   const [mode, setMode] = useState<AuthMode>(() => {
@@ -349,7 +355,6 @@ export const AuthPage: React.FC = () => {
   const [discordEnabled, setDiscordEnabled] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
   const [statusTone, setStatusTone] = useState<MsgTone>('info');
-  const [titleCycle, setTitleCycle] = useState(0);
 
   const [callbackTimedOut, setCallbackTimedOut] = useState(false);
   const [customBridgeBusy, setCustomBridgeBusy] = useState(
@@ -367,10 +372,6 @@ export const AuthPage: React.FC = () => {
   const showStatus = useCallback((msg: string, tone: MsgTone) => {
     setStatusMsg(msg);
     setStatusTone(tone);
-  }, []);
-
-  const handleCycleReplay = useCallback(() => {
-    setTitleCycle((n) => n + 1);
   }, []);
 
   // Check if Discord OAuth is enabled on the live Supabase backend
@@ -756,7 +757,7 @@ export const AuthPage: React.FC = () => {
 
   return (
     <div className="philia-login-page">
-      <LoginStage3D lang={lang} onCycleReplay={handleCycleReplay} />
+      <LoginStage3D lang={lang} />
 
       <main className="pl-main">
         <nav className="pl-col pl-nav" aria-label="Navigasi login">
@@ -779,7 +780,7 @@ export const AuthPage: React.FC = () => {
 
         <form className="pl-form" onSubmit={handleFormSubmit} noValidate>
           <h1
-            key={`${activeMode}-${lang}-${titleCycle}`}
+            key={`${activeMode}-${lang}`}
             className="pl-title"
             aria-label={titleText}
           >
