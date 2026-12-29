@@ -122,6 +122,7 @@ import {
   type TranscriptTrackInfo,
   type WatchLearnPrefs,
   type WatchPracticeLog,
+  type WatchSubtitleFontId,
   type YouTubeSearchResult,
 } from '../lib/youtubeTranscript';
 import {
@@ -766,10 +767,44 @@ const MemoTranscriptRow = React.memo<MemoTranscriptRowProps>(
 );
 MemoTranscriptRow.displayName = 'MemoTranscriptRow';
 
+const SUBTITLE_FONT_OPTIONS: Array<{
+  id: WatchSubtitleFontId;
+  label: string;
+  family: string;
+}> = [
+  {
+    id: 'default',
+    label: 'Bawaan',
+    family: "'Noto Sans JP', 'Inter', system-ui, sans-serif",
+  },
+  {
+    id: 'mincho',
+    label: 'Mincho',
+    family: "'Noto Serif JP', 'Shippori Mincho', serif",
+  },
+  {
+    id: 'maru',
+    label: 'Maru',
+    family: "'Zen Maru Gothic', 'Noto Sans JP', sans-serif",
+  },
+  {
+    id: 'kaku',
+    label: 'Kaku',
+    family: "'M PLUS 1p', 'BIZ UDPGothic', 'Zen Kaku Gothic New', 'Noto Sans JP', sans-serif",
+  },
+];
+
 export const WatchLearnSection: React.FC = () => {
   const [prefs, setPrefs] = useState<WatchLearnPrefs>(() =>
     typeof window !== 'undefined' ? loadWatchPrefs() : DEFAULT_WATCH_PREFS
   );
+  const [subTypoOpen, setSubTypoOpen] = useState(false);
+  const [subTypoPos, setSubTypoPos] = useState<{ top: number; left: number }>({
+    top: 0,
+    left: 12,
+  });
+  const subTypoBtnRef = useRef<HTMLButtonElement | null>(null);
+  const subTypoPopoverRef = useRef<HTMLDivElement | null>(null);
   const [sideTab, setSideTab] = useState<SideTab>('media');
   const [urlInput, setUrlInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -995,11 +1030,89 @@ export const WatchLearnSection: React.FC = () => {
 
   const updatePrefs = useCallback((patch: Partial<WatchLearnPrefs>) => {
     setPrefs((prev) => {
-      const next = { ...prev, ...patch };
+      const next: WatchLearnPrefs = { ...prev, ...patch };
+      if (
+        typeof patch.largeText === 'boolean' &&
+        patch.subtitleFontSize === undefined
+      ) {
+        next.subtitleFontSize = patch.largeText ? 24 : 18;
+      } else if (
+        typeof patch.subtitleFontSize === 'number' &&
+        patch.largeText === undefined
+      ) {
+        next.largeText = patch.subtitleFontSize >= 22;
+      }
       saveWatchPrefs(next);
       return next;
     });
   }, []);
+
+  const activeSubtitleFontFamily = useMemo(() => {
+    return (
+      SUBTITLE_FONT_OPTIONS.find((f) => f.id === prefs.subtitleFont)?.family ??
+      SUBTITLE_FONT_OPTIONS[0].family
+    );
+  }, [prefs.subtitleFont]);
+
+  const translationFontSizePx = useMemo(
+    () => Math.round(Math.max(12, Math.min(22, prefs.subtitleFontSize * 0.72))),
+    [prefs.subtitleFontSize]
+  );
+
+  const isSubtitleTypoModified =
+    prefs.subtitleFont !== DEFAULT_WATCH_PREFS.subtitleFont ||
+    prefs.subtitleFontSize !== DEFAULT_WATCH_PREFS.subtitleFontSize ||
+    Math.abs(prefs.subtitleLetterSpacing) >= 0.005;
+
+  const updateSubTypoPopoverPosition = useCallback(() => {
+    const btn = subTypoBtnRef.current;
+    if (!btn || typeof window === 'undefined') return;
+    const rect = btn.getBoundingClientRect();
+    const popW = Math.min(268, window.innerWidth - 24);
+    const popH = 248;
+    const margin = 12;
+    const left = Math.max(
+      margin,
+      Math.min(window.innerWidth - popW - margin, rect.right - popW)
+    );
+    const spaceBelow = window.innerHeight - rect.bottom - margin;
+    const top =
+      spaceBelow >= popH || rect.top < popH + margin
+        ? Math.max(margin, Math.min(window.innerHeight - popH - margin, rect.bottom + 8))
+        : Math.max(margin, rect.top - popH - 8);
+    setSubTypoPos({ top, left });
+  }, []);
+
+  useEffect(() => {
+    if (!subTypoOpen) return;
+    updateSubTypoPopoverPosition();
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (
+        subTypoPopoverRef.current?.contains(target) ||
+        subTypoBtnRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setSubTypoOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSubTypoOpen(false);
+      }
+    };
+    const onViewportChange = () => updateSubTypoPopoverPosition();
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', onViewportChange, { passive: true });
+    window.addEventListener('scroll', onViewportChange, { capture: true, passive: true });
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', onViewportChange);
+      window.removeEventListener('scroll', onViewportChange, true);
+    };
+  }, [subTypoOpen, updateSubTypoPopoverPosition]);
 
   useEffect(() => {
     return () => {
@@ -4505,7 +4618,10 @@ export const WatchLearnSection: React.FC = () => {
               className="ruby-align-center"
             >
               {tok.surface}
-              <rt className="text-[0.58em] leading-none font-medium text-slate-600 dark:text-slate-300 select-none">
+              <rt
+                style={{ letterSpacing: '0em', fontSize: '0.52em' }}
+                className="leading-none font-medium text-slate-600 dark:text-slate-300 select-none"
+              >
                 {resolvedReading}
               </rt>
             </ruby>
@@ -5877,6 +5993,27 @@ export const WatchLearnSection: React.FC = () => {
                       Jelaskan
                     </button>
                     <button
+                      ref={subTypoBtnRef}
+                      type="button"
+                      onClick={() => setSubTypoOpen((v) => !v)}
+                      aria-expanded={subTypoOpen}
+                      aria-label="Tipografi subtitle"
+                      title="Font & ukuran subtitle"
+                      className="db-icon-btn w-8 h-8 text-[13px] font-medium leading-none"
+                      style={
+                        subTypoOpen || isSubtitleTypoModified
+                          ? {
+                              backgroundColor: subTypoOpen
+                                ? 'var(--accent-soft, rgba(168, 199, 250, 0.12))'
+                                : undefined,
+                              color: 'var(--accent, #a8c7fa)',
+                            }
+                          : undefined
+                      }
+                    >
+                      Aa
+                    </button>
+                    <button
                       type="button"
                       onClick={() => void speakJapanese(activeCue.text)}
                       className="db-icon-btn w-8 h-8"
@@ -5903,9 +6040,13 @@ export const WatchLearnSection: React.FC = () => {
 
                 <div
                   data-watch-selectable="true"
-                  className={`font-medium text-slate-900 dark:text-white select-text leading-[2.1] ${
-                    prefs.largeText ? 'text-xl sm:text-2xl' : 'text-base sm:text-lg'
-                  }`}
+                  style={{
+                    fontFamily: activeSubtitleFontFamily,
+                    fontSize: `${prefs.subtitleFontSize}px`,
+                    letterSpacing: `${prefs.subtitleLetterSpacing}em`,
+                    lineHeight: prefs.showFurigana ? 2.15 : 1.75,
+                  }}
+                  className="font-medium text-slate-900 dark:text-white select-text"
                 >
                   {renderTokens(activeCue, 'caption')}
                 </div>
@@ -5913,9 +6054,11 @@ export const WatchLearnSection: React.FC = () => {
                 {prefs.showTranslation && activeCue.translation && (
                   <p
                     style={{
-                      borderColor: 'var(--app-accent-primary, #38bdf8)',
+                      borderColor: 'var(--accent, var(--app-accent-primary, #a8c7fa))',
+                      fontSize: `${translationFontSizePx}px`,
+                      lineHeight: 1.55,
                     }}
-                    className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 border-l-2 pl-2.5"
+                    className="text-slate-600 dark:text-slate-300 border-l-2 pl-2.5"
                   >
                     {activeCue.translation}
                   </p>
@@ -7874,6 +8017,169 @@ export const WatchLearnSection: React.FC = () => {
               }}
             />
           </>,
+          document.body
+        )}
+
+      {/* Minimal Subtitle Typography Popover (Aa) */}
+      {subTypoOpen &&
+        createPortal(
+          <div
+            ref={subTypoPopoverRef}
+            role="dialog"
+            aria-label="Tipografi subtitle"
+            data-app-surface="dashboard-portal"
+            data-subtitle-typo-popover="true"
+            style={{
+              top: subTypoPos.top,
+              left: subTypoPos.left,
+              backgroundColor: 'var(--bg-surface, var(--db-surface, #1e1f20))',
+              borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+              color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+            }}
+            className="fixed z-[265] w-[268px] max-w-[calc(100vw-24px)] rounded-2xl border shadow-xl p-4 space-y-4 animate-scale-in"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[13px] font-medium">Teks</span>
+              {isSubtitleTypoModified && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    updatePrefs({
+                      subtitleFont: DEFAULT_WATCH_PREFS.subtitleFont,
+                      subtitleFontSize: DEFAULT_WATCH_PREFS.subtitleFontSize,
+                      subtitleLetterSpacing: DEFAULT_WATCH_PREFS.subtitleLetterSpacing,
+                      largeText: false,
+                    })
+                  }
+                  style={{ color: 'var(--accent, #a8c7fa)' }}
+                  className="text-xs font-medium hover:underline cursor-pointer"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <span
+                className="block text-xs"
+                style={{ color: 'var(--text-muted, var(--db-ink-muted, #8e918f))' }}
+              >
+                Font
+              </span>
+              <div className="grid grid-cols-2 gap-1.5">
+                {SUBTITLE_FONT_OPTIONS.map((opt) => {
+                  const active = prefs.subtitleFont === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => updatePrefs({ subtitleFont: opt.id })}
+                      style={{
+                        fontFamily: opt.family,
+                        backgroundColor: active
+                          ? 'var(--accent-soft, rgba(168, 199, 250, 0.12))'
+                          : 'transparent',
+                        color: active
+                          ? 'var(--accent, #a8c7fa)'
+                          : 'var(--text-primary, var(--db-ink, #e3e3e3))',
+                        borderColor: active
+                          ? 'transparent'
+                          : 'var(--border-subtle, var(--db-border, #333537))',
+                      }}
+                      className="h-8 rounded-full border text-[13px] font-medium transition cursor-pointer"
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span style={{ color: 'var(--text-muted, var(--db-ink-muted, #8e918f))' }}>
+                  Ukuran
+                </span>
+                <span className="tabular-nums font-medium">
+                  {prefs.subtitleFontSize}px
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-label="Perkecil ukuran subtitle"
+                  onClick={() =>
+                    updatePrefs({
+                      subtitleFontSize: Math.max(16, prefs.subtitleFontSize - 1),
+                    })
+                  }
+                  style={{
+                    borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                    color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+                  }}
+                  className="w-7 h-7 rounded-full border text-sm leading-none inline-flex items-center justify-center shrink-0 hover:opacity-80 cursor-pointer"
+                >
+                  −
+                </button>
+                <input
+                  type="range"
+                  aria-label="Ukuran subtitle"
+                  min={16}
+                  max={36}
+                  step={1}
+                  value={prefs.subtitleFontSize}
+                  onChange={(e) =>
+                    updatePrefs({ subtitleFontSize: Number(e.target.value) })
+                  }
+                  className="flex-1 db-range cursor-pointer"
+                />
+                <button
+                  type="button"
+                  aria-label="Perbesar ukuran subtitle"
+                  onClick={() =>
+                    updatePrefs({
+                      subtitleFontSize: Math.min(36, prefs.subtitleFontSize + 1),
+                    })
+                  }
+                  style={{
+                    borderColor: 'var(--border-subtle, var(--db-border, #333537))',
+                    color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
+                  }}
+                  className="w-7 h-7 rounded-full border text-sm leading-none inline-flex items-center justify-center shrink-0 hover:opacity-80 cursor-pointer"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span style={{ color: 'var(--text-muted, var(--db-ink-muted, #8e918f))' }}>
+                  Jarak huruf
+                </span>
+                <span className="tabular-nums font-medium">
+                  {Math.abs(prefs.subtitleLetterSpacing) < 0.005
+                    ? 'Normal'
+                    : `${prefs.subtitleLetterSpacing > 0 ? '+' : ''}${prefs.subtitleLetterSpacing.toFixed(2)}em`}
+                </span>
+              </div>
+              <input
+                type="range"
+                aria-label="Jarak huruf subtitle"
+                min={-0.02}
+                max={0.25}
+                step={0.01}
+                value={prefs.subtitleLetterSpacing}
+                onChange={(e) =>
+                  updatePrefs({
+                    subtitleLetterSpacing:
+                      Math.round(Number(e.target.value) * 100) / 100,
+                  })
+                }
+                className="w-full db-range cursor-pointer"
+              />
+            </div>
+          </div>,
           document.body
         )}
     </div>

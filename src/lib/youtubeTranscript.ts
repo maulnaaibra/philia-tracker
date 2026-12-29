@@ -73,6 +73,8 @@ const JA_ID_TRANS_CACHE_KEY = 'philia_watch_learn_ja_id_cache_v1';
 const MAX_SAVED_VIDEOS = 12;
 const MAX_SAVED_SENTENCES = 200;
 
+export type WatchSubtitleFontId = 'default' | 'mincho' | 'maru' | 'kaku';
+
 export interface WatchLearnPrefs {
   lang: 'ja' | 'en';
   pausePerSentence: boolean;
@@ -88,6 +90,9 @@ export interface WatchLearnPrefs {
   highlightActiveReading: boolean;
   activeHighlightColor: string;
   largeText: boolean;
+  subtitleFont: WatchSubtitleFontId;
+  subtitleFontSize: number;
+  subtitleLetterSpacing: number;
   autoScroll: boolean;
   playbackRate: number;
 }
@@ -107,15 +112,42 @@ export const DEFAULT_WATCH_PREFS: WatchLearnPrefs = {
   highlightActiveReading: true,
   activeHighlightColor: '#2dd4bf',
   largeText: false,
+  subtitleFont: 'default',
+  subtitleFontSize: 18,
+  subtitleLetterSpacing: 0,
   autoScroll: true,
   playbackRate: 1,
 };
+
+const VALID_SUBTITLE_FONTS: WatchSubtitleFontId[] = [
+  'default',
+  'mincho',
+  'maru',
+  'kaku',
+];
 
 export function loadWatchPrefs(): WatchLearnPrefs {
   try {
     const raw = localStorage.getItem(PREFS_STORAGE_KEY);
     if (!raw) return DEFAULT_WATCH_PREFS;
     const parsed = JSON.parse(raw) as Partial<WatchLearnPrefs>;
+    const legacyLarge = Boolean(parsed.largeText);
+    const subtitleFont: WatchSubtitleFontId =
+      typeof parsed.subtitleFont === 'string' &&
+      VALID_SUBTITLE_FONTS.includes(parsed.subtitleFont as WatchSubtitleFontId)
+        ? (parsed.subtitleFont as WatchSubtitleFontId)
+        : 'default';
+    const rawSize = Number(parsed.subtitleFontSize);
+    const subtitleFontSize =
+      Number.isFinite(rawSize) && rawSize > 0
+        ? Math.round(Math.min(36, Math.max(16, rawSize)))
+        : legacyLarge
+          ? 24
+          : DEFAULT_WATCH_PREFS.subtitleFontSize;
+    const rawSpacing = Number(parsed.subtitleLetterSpacing);
+    const subtitleLetterSpacing = Number.isFinite(rawSpacing)
+      ? Math.round(Math.min(0.25, Math.max(-0.02, rawSpacing)) * 100) / 100
+      : DEFAULT_WATCH_PREFS.subtitleLetterSpacing;
     return {
       lang: parsed.lang === 'en' ? 'en' : 'ja',
       pausePerSentence: Boolean(parsed.pausePerSentence),
@@ -145,7 +177,10 @@ export function loadWatchPrefs(): WatchLearnPrefs {
         /^#[0-9a-fA-F]{6}$/.test(parsed.activeHighlightColor)
           ? parsed.activeHighlightColor
           : '#2dd4bf',
-      largeText: Boolean(parsed.largeText),
+      largeText: legacyLarge,
+      subtitleFont,
+      subtitleFontSize,
+      subtitleLetterSpacing,
       autoScroll:
         typeof parsed.autoScroll === 'boolean' ? parsed.autoScroll : true,
       playbackRate:
