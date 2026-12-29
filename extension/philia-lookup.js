@@ -52,7 +52,7 @@
       fs = document.fullscreenElement || null;
     } catch (_) {}
     if (fs && String(fs.tagName || '').toUpperCase() !== 'VIDEO') return fs;
-    return document.documentElement || document.body;
+    return document.body || document.documentElement;
   }
 
   function ensurePopup() {
@@ -61,7 +61,7 @@
       shadowHost = document.createElement('div');
       shadowHost.id = HOST_ID;
       shadowHost.style.cssText =
-        'position:fixed;inset:0;width:0;height:0;overflow:visible;z-index:2147483646;pointer-events:none;';
+        'position:fixed;top:0;left:0;width:0;height:0;overflow:visible;z-index:2147483646;pointer-events:none;';
       shadow = shadowHost.attachShadow({ mode: 'open' });
       shadow.innerHTML = [
         '<style>',
@@ -666,6 +666,9 @@
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && isOpenFlag) close();
   });
+
+  document.addEventListener('yt-navigate-start', close, true);
+  window.addEventListener('pagehide', close);
 
   document.addEventListener(
     'pointerdown',

@@ -7,7 +7,7 @@
  * 4) Top frame (halaman Philia): jembatan postMessage <-> service worker.
  */
 
-const EXT_VERSION = '2.7.2';
+const EXT_VERSION = '2.7.3';
 
 const BLOCKED_HOST_RE =
   /(^|\.)(discord\.com|discordapp\.com|whatsapp\.com|telegram\.org|slack\.com|teams\.microsoft\.com|meet\.google\.com|zoom\.us|messenger\.com|facebook\.com|instagram\.com|threads\.net|x\.com|twitter\.com|tiktok\.com|reddit\.com|linkedin\.com|pinterest\.com|github\.com|gitlab\.com|bitbucket\.org|cloudflare\.com|supabase\.com|supabase\.co|vercel\.com|netlify\.com|render\.com|railway\.app|mail\.google\.com|docs\.google\.com|drive\.google\.com|sheets\.google\.com|slides\.google\.com|calendar\.google\.com|gemini\.google\.com|chatgpt\.com|openai\.com|claude\.ai|anthropic\.com|perplexity\.ai|notion\.so|figma\.com|canva\.com|trello\.com|linear\.app|stackoverflow\.com|npmjs\.com|bing\.com|duckduckgo\.com|search\.brave\.com|shopee\.co\.id|tokopedia\.com|lazada\.co\.id|bukalapak\.com|blibli\.com|philiatracker\.my\.id)$/i;
@@ -739,6 +739,8 @@ function detectBrowserName() {
           padding: 9px 12px;
           box-shadow: 0 10px 28px rgba(0,0,0,0.42);
           backdrop-filter: blur(10px);
+          isolation: isolate;
+          overflow: hidden;
           min-width: 225px;
           max-width: 300px;
           font-size: 12px;
@@ -1006,6 +1008,8 @@ function detectBrowserName() {
   document.addEventListener('fullscreenchange', () => {
     if (shouldSuppressHud()) removeHudIfPresent();
   });
+  document.addEventListener('yt-navigate-start', removeHudIfPresent, true);
+  window.addEventListener('pagehide', removeHudIfPresent);
   document.addEventListener('visibilitychange', () => pushPageState(true));
   if (shouldSuppressHud()) removeHudIfPresent();
   pushPageState(true);
