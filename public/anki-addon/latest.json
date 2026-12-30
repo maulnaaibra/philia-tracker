@@ -1,7 +1,7 @@
 {
-  "version": "1.3.8",
-  "sha256": "72f24f1eabf40a8e7304ef173d690b9ea58e402bb241ea806570cfd4b66a5765",
+  "version": "1.3.9",
+  "sha256": "61cdf92a9811e5abd9b1a9e45ba0c31677426003c976154b5741d1a17575e79a",
   "download_url": "https://philiatracker.my.id/anki-addon/philia-tracker.ankiaddon",
-  "changelog": "Tambahkan single-instance PID/lockfile dengan graceful handover (/v1/shutdown) dan tampilkan daftar active_sources (PID & Client ID) di /status dan halaman Devices.",
-  "updated_at": "2026-12-29T11:55:00.353Z"
+  "changelog": "Gunakan logo resmi Anki sebagai gambar utama saat Anki Review di Discord Rich Presence.",
+  "updated_at": "2026-12-30T15:35:50.048Z"
 }

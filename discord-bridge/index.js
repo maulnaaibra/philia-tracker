@@ -31,6 +31,10 @@ const READER_LOGO_URL = (
   process.env.DISCORD_LOGO_ASSET_KEY ||
   'https://philiatracker.my.id/icons/rpc-reading.png'
 ).trim();
+const ANKI_LOGO_URL = (
+  process.env.DISCORD_ANKI_LOGO_URL ||
+  'https://philiatracker.my.id/anki.png'
+).trim();
 const LEGACY_LOGO_URL = 'https://philiatracker.my.id/philia-reader-logo.png';
 const LEGACY_READER_LOGO_URL = 'https://philiatracker.my.id/philia-reader-icon.png';
 
@@ -110,7 +114,7 @@ function isModeLogoUrl(url) {
 }
 
 const PROTOCOL_VERSION = 1;
-const COMPANION_VERSION = '1.0.10';
+const COMPANION_VERSION = '1.0.11';
 const LOCK_FILE_PATH = path.join(os.tmpdir(), 'philia-discord-rpc-bridge.lock.json');
 
 function isPidAlive(pid) {
@@ -442,6 +446,7 @@ function extractChapter(raw) {
 }
 
 function resolveUseLogo(snap) {
+  if (snap && snap.source === 'anki') return false;
   if (!snap || !snap.coverUrl) return true;
   if (imageMode === 'logo') return true;
   if (imageMode === 'cover') return false;
@@ -497,6 +502,10 @@ function resolveEffectiveActivity(snap) {
       activity.smallImageKey = READER_LOGO_URL;
       activity.smallImageText = snap.smallText || 'Membaca di Philia Reader';
     }
+  } else if (snap.source === 'anki') {
+    activity.largeImageKey = snap.coverUrl || ANKI_LOGO_URL;
+    activity.smallImageKey = snap.smallImageKey || TRACKER_LOGO_URL;
+    activity.smallImageText = snap.smallText || 'Philia Tracker';
   } else if (!useLogo && (snap.coverUrl || effectiveType === 3)) {
     activity.smallImageKey = snap.smallImageKey;
     activity.smallImageText = snap.smallText;

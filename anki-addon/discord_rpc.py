@@ -148,6 +148,7 @@ TRACKER_CLIENT_ID = "1577000048607105204"
 READER_CLIENT_ID = "1586982843488141324"
 TRACKER_LOGO_URL = "https://philiatracker.my.id/philia-tracker-logo.png"
 READER_LOGO_URL = "https://philiatracker.my.id/icons/rpc-reading.png"
+ANKI_LOGO_URL = "https://philiatracker.my.id/anki.png"
 LEGACY_LOGO_URL = "https://philiatracker.my.id/philia-reader-logo.png"
 LEGACY_READER_LOGO_URL = "https://philiatracker.my.id/philia-reader-icon.png"
 VALID_ACTIVITY_TYPES = (0, 2, 3, 5)
@@ -886,13 +887,15 @@ class PresenceState:
     def _resolve_use_logo_unlocked(
         self, raw: Dict[str, Any], cover_url: Optional[str]
     ) -> bool:
+        source = str(raw.get("source") or raw.get("appMode") or "reader").strip().lower()
+        if source == "anki" and cover_url:
+            return False
         if not cover_url:
             return True
         if self._image_mode == "logo":
             return True
         if self._image_mode == "cover":
             return False
-        source = str(raw.get("source") or raw.get("appMode") or "reader")
         chap = _extract_chapter(raw)
         if source == "reader" and chap is not None and chap > 0:
             return (chap % 2) == 0
@@ -929,6 +932,9 @@ class PresenceState:
         )
         state = _clamp_text(raw.get("state"), default_state)
         cover_url, small_url = _resolve_cover_and_small(raw, app_mode)
+        if source == "anki" and not cover_url:
+            cover_url = ANKI_LOGO_URL
+            small_url = TRACKER_LOGO_URL
         use_logo = self._resolve_use_logo_unlocked(raw, cover_url)
 
         logo_url = _logo_url_for_mode(app_mode)
@@ -1879,8 +1885,9 @@ def report_anki_review(deck_name: str = "") -> None:
                     "details": "Anki Review",
                     "state": state_label,
                     "startTimestamp": int(time.time()),
-                    "largeImage": TRACKER_LOGO_URL,
-                    "largeText": "Philia Tracker · Anki",
+                    "coverUrl": ANKI_LOGO_URL,
+                    "largeImage": ANKI_LOGO_URL,
+                    "largeText": f"Anki · {clean_deck}" if clean_deck else "Anki Review",
                     "smallImage": TRACKER_LOGO_URL,
                     "smallText": "Philia Tracker",
                 },

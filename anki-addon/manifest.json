@@ -1,8 +1,8 @@
 {
   "package": "philia_tracker_addon",
   "name": "Philia Tracker",
-  "mod": 1798479000,
+  "mod": 1798645000,
   "min_point_version": 231000,
-  "human_version": "1.3.8",
-  "changelog": "Tambahkan single-instance PID/lockfile dengan graceful handover (/v1/shutdown) dan tampilkan daftar active_sources (PID & Client ID) di /status dan halaman Devices."
+  "human_version": "1.3.9",
+  "changelog": "Gunakan logo resmi Anki sebagai gambar utama saat Anki Review di Discord Rich Presence."
 }
