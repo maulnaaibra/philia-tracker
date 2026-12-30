@@ -15,6 +15,9 @@ const READER_CLIENT_ID = (
   process.env.DISCORD_CLIENT_ID ||
   '1586982843488141324'
 ).trim();
+const ANKI_CLIENT_ID = (
+  process.env.DISCORD_ANKI_CLIENT_ID || '745326655395856514'
+).trim();
 const MODE_SWITCH_DEBOUNCE_MS = 1500;
 const CLIENT_SWITCH_COOLDOWN_MS = 500;
 const BRIDGE_HOST = (process.env.BRIDGE_HOST || '127.0.0.1').trim();
@@ -73,6 +76,7 @@ const ORIGIN_NAMES = {
 };
 
 function logoUrlForMode(appMode) {
+  if (appMode === 'anki') return ANKI_LOGO_URL;
   return appMode === 'tracker' ? TRACKER_LOGO_URL : READER_LOGO_URL;
 }
 
@@ -114,7 +118,7 @@ function isModeLogoUrl(url) {
 }
 
 const PROTOCOL_VERSION = 1;
-const COMPANION_VERSION = '1.0.11';
+const COMPANION_VERSION = '1.0.12';
 const LOCK_FILE_PATH = path.join(os.tmpdir(), 'philia-discord-rpc-bridge.lock.json');
 
 function isPidAlive(pid) {
@@ -466,6 +470,7 @@ function resolveUseLogo(snap) {
 }
 
 function clientIdForMode(appMode) {
+  if (appMode === 'anki') return ANKI_CLIENT_ID;
   return appMode === 'tracker' ? TRACKER_CLIENT_ID : READER_CLIENT_ID;
 }
 
@@ -884,18 +889,33 @@ function buildNormalizedPresence(body) {
     typeof body?.appMode === 'string' && body.appMode.trim()
       ? body.appMode
       : raw.appMode;
+  const rawModeLower = typeof rawMode === 'string' ? rawMode.trim().toLowerCase() : '';
+  const rawSourceLower = String(raw?.source || body?.source || '').trim().toLowerCase();
   const appMode =
-    typeof rawMode === 'string' && rawMode.trim().toLowerCase() === 'tracker'
-      ? 'tracker'
-      : 'reader';
+    rawModeLower === 'anki' || rawSourceLower === 'anki'
+      ? 'anki'
+      : rawModeLower === 'tracker'
+        ? 'tracker'
+        : 'reader';
   const source = normalizeSource(body, raw, appMode);
-  const brand = appMode === 'tracker' ? 'Philia Tracker' : 'Philia Reader';
+  const brand =
+    appMode === 'anki'
+      ? 'Anki'
+      : appMode === 'tracker'
+        ? 'Philia Tracker'
+        : 'Philia Reader';
   const activityType = normalizeActivityType(
     raw.activityType ?? raw.type ?? body?.activityType ?? body?.type
   );
   const state = sanitizeText(
     raw.state,
-    appMode === 'tracker' ? 'Tracking Immersion' : raw.paused || raw.trackerPaused ? 'Paused' : 'Membaca',
+    appMode === 'anki'
+      ? 'Reviewing cards'
+      : appMode === 'tracker'
+        ? 'Tracking Immersion'
+        : raw.paused || raw.trackerPaused
+          ? 'Paused'
+          : 'Membaca',
     128
   );
   const paused =

@@ -146,6 +146,7 @@ def _fetch_audio_payload(
     return {"ok": False, "error": last_err}
 TRACKER_CLIENT_ID = "1577000048607105204"
 READER_CLIENT_ID = "1586982843488141324"
+ANKI_CLIENT_ID = "745326655395856514"
 TRACKER_LOGO_URL = "https://philiatracker.my.id/philia-tracker-logo.png"
 READER_LOGO_URL = "https://philiatracker.my.id/icons/rpc-reading.png"
 ANKI_LOGO_URL = "https://philiatracker.my.id/anki.png"
@@ -289,6 +290,8 @@ def _save_rpc_config(
 
 
 def _logo_url_for_mode(app_mode: str) -> str:
+    if app_mode == "anki":
+        return ANKI_LOGO_URL
     return TRACKER_LOGO_URL if app_mode == "tracker" else READER_LOGO_URL
 
 
@@ -337,6 +340,13 @@ def _resolve_cover_and_small(
             cover = cand
     if app_mode == "reader":
         return cover, READER_LOGO_URL
+    if app_mode == "anki":
+        small_cand = _sanitize_cover_url(raw.get("smallImage") or raw.get("smallImageKey"))
+        return cover or ANKI_LOGO_URL, (
+            small_cand
+            if (small_cand and small_cand not in (LEGACY_LOGO_URL, LEGACY_READER_LOGO_URL))
+            else TRACKER_LOGO_URL
+        )
     small_cand = _sanitize_cover_url(raw.get("smallImage") or raw.get("smallImageKey"))
     small_url = (
         small_cand
@@ -564,15 +574,21 @@ def _unix_socket_candidates() -> List[str]:
 
 
 def _normalize_app_mode(body: Dict[str, Any], raw_activity: Dict[str, Any]) -> str:
+    raw_source = str(raw_activity.get("source") or body.get("source") or "").strip().lower()
     mode = body.get("appMode")
     if not isinstance(mode, str) or not mode.strip():
         mode = raw_activity.get("appMode")
-    if isinstance(mode, str) and mode.strip().lower() == "tracker":
+    mode_str = mode.strip().lower() if isinstance(mode, str) else ""
+    if mode_str == "anki" or raw_source == "anki":
+        return "anki"
+    if mode_str == "tracker":
         return "tracker"
     return "reader"
 
 
 def _client_id_for_mode(app_mode: str) -> str:
+    if app_mode == "anki":
+        return ANKI_CLIENT_ID
     return TRACKER_CLIENT_ID if app_mode == "tracker" else READER_CLIENT_ID
 
 
@@ -909,9 +925,19 @@ class PresenceState:
         return self._alt_choice_by_key[key]
 
     def _to_discord_activity(self, raw: Dict[str, Any]) -> Dict[str, Any]:
-        app_mode = "tracker" if raw.get("appMode") == "tracker" else "reader"
-        source = str(raw.get("source") or app_mode)
-        brand_label = "Philia Tracker" if app_mode == "tracker" else "Philia Reader"
+        raw_mode = str(raw.get("appMode") or "").strip().lower()
+        source = str(raw.get("source") or raw_mode or "reader").strip().lower()
+        if raw_mode == "anki" or source == "anki":
+            app_mode = "anki"
+        elif raw_mode == "tracker":
+            app_mode = "tracker"
+        else:
+            app_mode = "reader"
+        brand_label = (
+            "Anki"
+            if app_mode == "anki"
+            else ("Philia Tracker" if app_mode == "tracker" else "Philia Reader")
+        )
         base_type = _normalize_activity_type(
             raw.get("activityType") if raw.get("activityType") is not None else raw.get("type")
         )
@@ -926,14 +952,18 @@ class PresenceState:
         state_preview = str(raw.get("state") or "")
         paused = bool(raw.get("paused") or raw.get("trackerPaused")) or ("paused" in state_preview.lower())
         default_state = (
-            "Tracking Immersion"
-            if app_mode == "tracker"
-            else ("Paused" if paused else "Membaca")
+            "Reviewing cards"
+            if app_mode == "anki"
+            else (
+                "Tracking Immersion"
+                if app_mode == "tracker"
+                else ("Paused" if paused else "Membaca")
+            )
         )
         state = _clamp_text(raw.get("state"), default_state)
         cover_url, small_url = _resolve_cover_and_small(raw, app_mode)
-        if source == "anki" and not cover_url:
-            cover_url = ANKI_LOGO_URL
+        if app_mode == "anki" or source == "anki":
+            cover_url = cover_url or ANKI_LOGO_URL
             small_url = TRACKER_LOGO_URL
         use_logo = self._resolve_use_logo_unlocked(raw, cover_url)
 
@@ -1081,12 +1111,20 @@ class PresenceState:
                     "staleTtlSeconds": int(STALE_ACTIVITY_SEC),
                     "heartbeatAgeSeconds": None,
                 }
-            app_mode = (
-                "tracker" if self._current_raw.get("appMode") == "tracker" else "reader"
-            )
+            raw_mode = str(self._current_raw.get("appMode") or "").strip().lower()
             source = self._active_source
+            if raw_mode == "anki" or source == "anki":
+                app_mode = "anki"
+            elif raw_mode == "tracker":
+                app_mode = "tracker"
+            else:
+                app_mode = "reader"
             active_label = SOURCE_LABELS.get(source, "Philia Tracker")
-            brand_label = "Philia Tracker" if app_mode == "tracker" else "Philia Reader"
+            brand_label = (
+                "Anki"
+                if app_mode == "anki"
+                else ("Philia Tracker" if app_mode == "tracker" else "Philia Reader")
+            )
             base_type = _normalize_activity_type(
                 self._current_raw.get("activityType")
                 if self._current_raw.get("activityType") is not None
@@ -1870,24 +1908,24 @@ def report_anki_review(deck_name: str = "") -> None:
     if runtime is None:
         return
     clean_deck = (deck_name or "").strip()[:100]
-    state_label = f"Review · {clean_deck}" if clean_deck else "Reviewing cards"
+    details_label = clean_deck if clean_deck else "Reviewing cards"
     try:
         runtime.state.update(
             {
-                "appMode": "tracker",
+                "appMode": "anki",
                 "source": "anki",
                 "sessionId": "anki-review",
                 "activity": {
-                    "appMode": "tracker",
+                    "appMode": "anki",
                     "source": "anki",
                     "activityType": 0,
-                    "title": "Anki Review",
-                    "details": "Anki Review",
-                    "state": state_label,
+                    "title": "Anki",
+                    "details": details_label,
+                    "state": "Reviewing cards",
                     "startTimestamp": int(time.time()),
                     "coverUrl": ANKI_LOGO_URL,
                     "largeImage": ANKI_LOGO_URL,
-                    "largeText": f"Anki · {clean_deck}" if clean_deck else "Anki Review",
+                    "largeText": f"Anki · {clean_deck}" if clean_deck else "Anki",
                     "smallImage": TRACKER_LOGO_URL,
                     "smallText": "Philia Tracker",
                 },

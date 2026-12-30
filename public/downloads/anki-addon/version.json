@@ -1,7 +1,7 @@
 {
-  "version": "1.3.9",
-  "sha256": "61cdf92a9811e5abd9b1a9e45ba0c31677426003c976154b5741d1a17575e79a",
+  "version": "1.3.10",
+  "sha256": "c007bc3f6c7ac9cd352ec173996cde483ba16bff1b3805ffe36c2efa0ec9e826",
   "download_url": "https://philiatracker.my.id/anki-addon/philia-tracker.ankiaddon",
-  "changelog": "Gunakan logo resmi Anki sebagai gambar utama saat Anki Review di Discord Rich Presence.",
-  "updated_at": "2026-12-30T15:35:50.048Z"
+  "changelog": "Gunakan aplikasi Discord resmi Anki (745326655395856514) saat Anki Review agar judul tampil sebagai Anki.",
+  "updated_at": "2026-12-30T15:43:10.149Z"
 }
