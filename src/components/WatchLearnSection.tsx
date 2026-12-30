@@ -17,6 +17,7 @@ import {
   Clock,
   FileText,
   Flame,
+  GripVertical,
   Languages,
   Layers,
   Loader2,
@@ -407,7 +408,8 @@ function renderFormattedAiText(raw: string): React.ReactNode {
         return (
           <strong
             key={`${keyPrefix}-${idx}`}
-            className="font-bold text-slate-900 dark:text-white"
+            className="font-semibold"
+            style={{ color: 'var(--text-primary, #f1f3f5)' }}
           >
             {part.slice(2, -2)}
           </strong>
@@ -418,11 +420,10 @@ function renderFormattedAiText(raw: string): React.ReactNode {
           <span
             key={`${keyPrefix}-${idx}`}
             style={{
-              backgroundColor:
-                'var(--app-accent-soft, rgba(56, 189, 248, 0.14))',
-              color: 'var(--app-accent-primary, #38bdf8)',
+              backgroundColor: 'rgba(255, 255, 255, 0.08)',
+              color: 'var(--text-primary, #f1f3f5)',
             }}
-            className="px-1 py-0.5 rounded font-semibold"
+            className="px-1 py-0.5 rounded font-medium"
           >
             {part.slice(1, -1)}
           </span>
@@ -435,7 +436,6 @@ function renderFormattedAiText(raw: string): React.ReactNode {
           </em>
         );
       }
-      // Clean up any stray unmatched double asterisks
       return part.replace(/\*\*/g, '');
     });
   };
@@ -446,28 +446,50 @@ function renderFormattedAiText(raw: string): React.ReactNode {
       return (
         <div
           key={`ai-l-${i}`}
-          className="font-bold text-slate-900 dark:text-white pt-1"
+          className="font-semibold pt-2 first:pt-0 text-[0.96em]"
+          style={{ color: 'var(--text-primary, #f1f3f5)' }}
         >
           {renderInline(headingMatch[1], `ai-h-${i}`)}
+        </div>
+      );
+    }
+    const labelMatch = line.match(
+      /^(Terjemahan natural|Poin penting|Kosakata kunci|Arti|Nuansa|Catatan)\s*:\s*(.*)$/i
+    );
+    if (labelMatch) {
+      const rest = labelMatch[2]?.trim();
+      return (
+        <div key={`ai-l-${i}`} className="pt-1.5 first:pt-0">
+          <span
+            className="font-semibold"
+            style={{ color: 'var(--text-primary, #f1f3f5)' }}
+          >
+            {labelMatch[1]}:
+          </span>
+          {rest ? (
+            <span className="ml-1">{renderInline(rest, `ai-lbl-${i}`)}</span>
+          ) : null}
         </div>
       );
     }
     const bulletMatch = line.match(/^\s*[-*•]\s+(.*)$/);
     if (bulletMatch) {
       return (
-        <div key={`ai-l-${i}`} className="flex items-start gap-1.5 pl-1">
+        <div key={`ai-l-${i}`} className="flex items-start gap-2 pl-0.5">
           <span
-            style={{ color: 'var(--app-accent-primary, #38bdf8)' }}
-            className="font-bold leading-relaxed select-none"
+            style={{ color: 'var(--text-muted, #8e918f)' }}
+            className="leading-relaxed select-none shrink-0"
           >
-            •
+            –
           </span>
-          <span className="flex-1">{renderInline(bulletMatch[1], `ai-b-${i}`)}</span>
+          <span className="flex-1 min-w-0">
+            {renderInline(bulletMatch[1], `ai-b-${i}`)}
+          </span>
         </div>
       );
     }
     if (!line.trim()) {
-      return <div key={`ai-l-${i}`} className="h-1.5" />;
+      return <div key={`ai-l-${i}`} className="h-1" />;
     }
     return <div key={`ai-l-${i}`}>{renderInline(line, `ai-p-${i}`)}</div>;
   });
@@ -702,6 +724,95 @@ function deriveSurfaceReading(
   if (!stemReading) return null;
   const derived = stemReading + surfTail;
   return derived !== surface ? derived : null;
+}
+
+const AI_FURIGANA_CACHE_KEY = 'philia_ai_furigana_cache_v1';
+const PURE_FURIGANA_RE = /^[\u3040-\u309Fー]{1,24}$/;
+
+function loadAiFuriganaCache(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(AI_FURIGANA_CACHE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === 'string' && PURE_FURIGANA_RE.test(v)) {
+        out[k] = v;
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function saveAiFuriganaCache(map: Record<string, string>): void {
+  try {
+    const entries = Object.entries(map);
+    const trimmed =
+      entries.length > 2500
+        ? Object.fromEntries(entries.slice(entries.length - 2500))
+        : map;
+    localStorage.setItem(AI_FURIGANA_CACHE_KEY, JSON.stringify(trimmed));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+type AiPanelPositionMode = 'right' | 'left' | 'bottom' | 'custom';
+
+interface WatchAiPanelPrefs {
+  position: AiPanelPositionMode;
+  xPct: number;
+  yPct: number;
+  fontSizePx: number;
+}
+
+const WATCH_AI_PANEL_PREFS_KEY = 'philia_watch_ai_panel_v1';
+const DEFAULT_WATCH_AI_PANEL_PREFS: WatchAiPanelPrefs = {
+  position: 'right',
+  xPct: 58,
+  yPct: 8,
+  fontSizePx: 12.5,
+};
+
+function loadWatchAiPanelPrefs(): WatchAiPanelPrefs {
+  try {
+    const raw = localStorage.getItem(WATCH_AI_PANEL_PREFS_KEY);
+    if (!raw) return DEFAULT_WATCH_AI_PANEL_PREFS;
+    const p = JSON.parse(raw) as Partial<WatchAiPanelPrefs>;
+    const pos: AiPanelPositionMode =
+      p.position === 'left' ||
+      p.position === 'right' ||
+      p.position === 'bottom' ||
+      p.position === 'custom'
+        ? p.position
+        : 'right';
+    const xPct =
+      typeof p.xPct === 'number' && Number.isFinite(p.xPct)
+        ? Math.max(0, Math.min(88, p.xPct))
+        : DEFAULT_WATCH_AI_PANEL_PREFS.xPct;
+    const yPct =
+      typeof p.yPct === 'number' && Number.isFinite(p.yPct)
+        ? Math.max(0, Math.min(80, p.yPct))
+        : DEFAULT_WATCH_AI_PANEL_PREFS.yPct;
+    const fontSizePx =
+      typeof p.fontSizePx === 'number' && Number.isFinite(p.fontSizePx)
+        ? Math.max(11, Math.min(18, p.fontSizePx))
+        : DEFAULT_WATCH_AI_PANEL_PREFS.fontSizePx;
+    return { position: pos, xPct, yPct, fontSizePx };
+  } catch {
+    return DEFAULT_WATCH_AI_PANEL_PREFS;
+  }
+}
+
+function saveWatchAiPanelPrefs(next: WatchAiPanelPrefs): void {
+  try {
+    localStorage.setItem(WATCH_AI_PANEL_PREFS_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
 }
 
 async function speakJapanese(text: string, rate = 0.94): Promise<void> {
@@ -1045,7 +1156,45 @@ export const WatchLearnSection: React.FC = () => {
   );
   const [subTypoOpen, setSubTypoOpen] = useState(false);
   const [fsSettingsOpen, setFsSettingsOpen] = useState(false);
-  const [fsSettingsTab, setFsSettingsTab] = useState<'umum' | 'warna' | 'kamus' | 'masker'>('umum');
+  const [fsSettingsTab, setFsSettingsTab] = useState<'umum' | 'gaya' | 'kamus' | 'masker'>('umum');
+  const [aiPanelPrefs, setAiPanelPrefs] = useState<WatchAiPanelPrefs>(() =>
+    typeof window !== 'undefined'
+      ? loadWatchAiPanelPrefs()
+      : DEFAULT_WATCH_AI_PANEL_PREFS
+  );
+  const updateAiPanelPrefs = useCallback((patch: Partial<WatchAiPanelPrefs>) => {
+    setAiPanelPrefs((prev) => {
+      const next: WatchAiPanelPrefs = {
+        ...prev,
+        ...patch,
+        fontSizePx:
+          typeof patch.fontSizePx === 'number'
+            ? Math.max(11, Math.min(18, Math.round(patch.fontSizePx * 2) / 2))
+            : prev.fontSizePx,
+        xPct:
+          typeof patch.xPct === 'number'
+            ? Math.max(0, Math.min(88, patch.xPct))
+            : prev.xPct,
+        yPct:
+          typeof patch.yPct === 'number'
+            ? Math.max(0, Math.min(80, patch.yPct))
+            : prev.yPct,
+      };
+      saveWatchAiPanelPrefs(next);
+      return next;
+    });
+  }, []);
+  const aiPanelRef = useRef<HTMLDivElement | null>(null);
+  const aiPanelDragRef = useRef<{
+    startClientX: number;
+    startClientY: number;
+    startLeft: number;
+    startTop: number;
+    stageW: number;
+    stageH: number;
+    panelW: number;
+    panelH: number;
+  } | null>(null);
   const [subTypoPos, setSubTypoPos] = useState<{ top: number; left: number }>({
     top: 0,
     left: 12,
@@ -1197,8 +1346,14 @@ export const WatchLearnSection: React.FC = () => {
   const [aiChatInput, setAiChatInput] = useState('');
   const [aiChatBusy, setAiChatBusy] = useState(false);
   const aiChatScrollRef = useRef<HTMLDivElement | null>(null);
-  const [dictReadingMap, setDictReadingMap] = useState<Record<string, string>>({});
+  const [dictReadingMap, setDictReadingMap] = useState<Record<string, string>>(() =>
+    typeof window !== 'undefined' ? loadAiFuriganaCache() : {}
+  );
   const dictReadingAttemptedRef = useRef<Set<string>>(new Set());
+  const [aiFuriganaBusy, setAiFuriganaBusy] = useState(false);
+  const aiFuriganaAttemptedRef = useRef<Set<string>>(new Set());
+  const lastAiFuriganaAtRef = useRef<number>(0);
+  const aiFuriganaInFlightRef = useRef<boolean>(false);
   const [selectedAiChip, setSelectedAiChip] = useState<{
     text: string;
     top: number;
@@ -3503,15 +3658,164 @@ export const WatchLearnSection: React.FC = () => {
     );
   }, [activeVideo, transcriptQuery]);
 
-  // Resolve missing kanji readings from installed Jitendex JP-ID dictionary
-  // using a small sequential batch (max 12 words, skipMeta: true, keyed on
-  // cueStructureKey) so playback NEVER slams IndexedDB with thousands of
-  // concurrent transactions or gets canceled by batch-translate state updates.
+  const resolveMissingFuriganaWithAi = useCallback(
+    async (
+      items: Array<{ surface: string; sentence: string }>,
+      opts?: { manual?: boolean }
+    ): Promise<number> => {
+      if (items.length === 0) return 0;
+      const isManual = Boolean(opts?.manual);
+      if (!isManual) {
+        if (aiFuriganaInFlightRef.current) return 0;
+        if (Date.now() - lastAiFuriganaAtRef.current < 6500) return 0;
+      }
+      const uniqueMap = new Map<string, string>();
+      const limit = isManual ? 30 : 25;
+      for (const it of items) {
+        const s = (it.surface || '').trim();
+        if (!s || !hasKanji(s) || uniqueMap.has(s)) continue;
+        uniqueMap.set(s, (it.sentence || '').trim().slice(0, 80));
+        if (uniqueMap.size >= limit) break;
+      }
+      if (uniqueMap.size === 0) return 0;
+
+      aiFuriganaInFlightRef.current = true;
+      lastAiFuriganaAtRef.current = Date.now();
+      if (isManual) setAiFuriganaBusy(true);
+      try {
+        let token = await getFreshPhiliaAccessToken(false);
+        if (!token) {
+          if (isManual) {
+            toast.error('Login akun Philia dulu untuk melengkapi furigana AI.');
+          }
+          return 0;
+        }
+        const listText = Array.from(uniqueMap.entries())
+          .map(([surface, sentence]) =>
+            sentence ? `${surface} | ${sentence}` : surface
+          )
+          .join('\n');
+
+        const sendReq = (tok: string) =>
+          fetch(READER_AI_RELAY_URL, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              apikey: SUPABASE_ANON_KEY,
+              Authorization: `Bearer ${tok}`,
+            },
+            body: JSON.stringify({
+              model: 'deepseek-v4.1-flash',
+              reasoning_effort: 'none',
+              stream: false,
+              temperature: 0,
+              max_tokens: 600,
+              messages: [
+                {
+                  role: 'system',
+                  content:
+                    'Kembalikan HANYA objek JSON valid yang memetakan setiap kata kanji Jepang persis ke bacaan hiragana sesuai konteks kalimatnya. Contoh: {"一言":"ひとこと","やる気":"やるき"}. Jangan tambah teks penjelasan atau markdown.',
+                },
+                { role: 'user', content: listText },
+              ],
+            }),
+          });
+
+        let res = await sendReq(token);
+        if (res.status === 401) {
+          const refreshed = await getFreshPhiliaAccessToken(true);
+          if (refreshed) {
+            token = refreshed;
+            res = await sendReq(refreshed);
+          }
+        }
+        if (!res.ok) return 0;
+        const json = (await res.json()) as {
+          choices?: Array<{
+            message?: { content?: string; reasoning_content?: string };
+          }>;
+        };
+        const rawText = (
+          json?.choices?.[0]?.message?.content ||
+          json?.choices?.[0]?.message?.reasoning_content ||
+          ''
+        )
+          .replace(/```(?:json)?/gi, '')
+          .replace(/```/g, '')
+          .trim();
+        const objMatch = rawText.match(/\{[\s\S]*\}/);
+        if (!objMatch) return 0;
+        const parsed = JSON.parse(objMatch[0]) as Record<string, unknown>;
+        const additions: Record<string, string> = {};
+        for (const [surface] of uniqueMap.entries()) {
+          const val = parsed[surface];
+          if (typeof val !== 'string') continue;
+          const hira = katakanaToHiragana(val).trim();
+          if (hira && hira !== surface && PURE_FURIGANA_RE.test(hira)) {
+            additions[surface] = hira;
+          }
+        }
+        const count = Object.keys(additions).length;
+        if (count > 0) {
+          setDictReadingMap((prev) => {
+            const next = { ...prev, ...additions };
+            saveAiFuriganaCache(next);
+            return next;
+          });
+        }
+        return count;
+      } catch {
+        return 0;
+      } finally {
+        aiFuriganaInFlightRef.current = false;
+        if (isManual) setAiFuriganaBusy(false);
+      }
+    },
+    []
+  );
+
+  const handleFillFuriganaWithAi = useCallback(async () => {
+    const vid = activeVideoRef.current;
+    if (!vid || vid.cues.length === 0) {
+      toast('Belum ada subtitle aktif.');
+      return;
+    }
+    const anchor = activeCueIndex >= 0 ? activeCueIndex : 0;
+    const start = Math.max(0, anchor - 4);
+    const end = Math.min(vid.cues.length, anchor + 24);
+    const missing: Array<{ surface: string; sentence: string }> = [];
+    const seen = new Set<string>();
+    for (let i = start; i < end; i += 1) {
+      const cue = vid.cues[i];
+      const toks = tokenizedCues.get(cue.id) ?? [];
+      for (const tok of toks) {
+        if (!tok.isWord || !hasKanji(tok.surface)) continue;
+        if (tok.reading !== tok.surface) continue;
+        if (dictReadingMap[tok.surface]) continue;
+        if (seen.has(tok.surface)) continue;
+        seen.add(tok.surface);
+        aiFuriganaAttemptedRef.current.delete(tok.surface);
+        missing.push({ surface: tok.surface, sentence: cue.text });
+      }
+    }
+    if (missing.length === 0) {
+      toast.success('Semua kanji di sekitar baris ini sudah punya furigana.');
+      return;
+    }
+    const added = await resolveMissingFuriganaWithAi(missing, { manual: true });
+    if (added > 0) {
+      toast.success(`${added} furigana kanji dilengkapi AI.`);
+    } else {
+      toast('Belum ada furigana baru yang bisa ditambahkan.');
+    }
+  }, [activeCueIndex, tokenizedCues, dictReadingMap, resolveMissingFuriganaWithAi]);
+
+  // Resolve missing kanji readings from installed Jitendex JP-ID dictionary first,
+  // then automatically fall back to AI for any kanji still missing a reading.
   useEffect(() => {
     const vid = activeVideoRef.current;
     if (
       !prefs.showFurigana ||
-      !isJitendexReady ||
       !cueStructureKey ||
       !vid ||
       vid.cues.length === 0
@@ -3523,42 +3827,64 @@ export const WatchLearnSection: React.FC = () => {
     const start = Math.max(0, anchor - 2);
     const end = Math.min(vid.cues.length, anchor + 14);
     const pending = new Map<string, string>();
+    const contextBySurface = new Map<string, string>();
+    const immediateMissingAi: Array<{ surface: string; sentence: string }> = [];
+
     for (let i = start; i < end; i += 1) {
-      const toks = tokenizedCues.get(vid.cues[i].id) ?? [];
+      const cue = vid.cues[i];
+      const toks = tokenizedCues.get(cue.id) ?? [];
       for (let j = 0; j < toks.length; j += 1) {
         const tok = toks[j];
         if (!tok.isWord || !hasKanji(tok.surface)) continue;
         if (tok.reading !== tok.surface) continue;
-        if (dictReadingAttemptedRef.current.has(tok.surface)) continue;
-
-        if (!pending.has(tok.surface)) {
-          // Capture trailing okurigana when Segmenter splits a bare stem (e.g. 帰 + って, 離 + さないで)
-          let combinedTail = '';
-          for (let k = j + 1; k < Math.min(toks.length, j + 4); k += 1) {
-            const nt = toks[k];
-            if (!PURE_HIRA_RE.test(nt.surface)) break;
-            if (k === j + 1 && SINGLE_PARTICLE_RE.test(nt.surface)) break;
-            combinedTail += nt.surface;
-            if (combinedTail.length >= 6) break;
-          }
-          pending.set(tok.surface, combinedTail);
+        if (dictReadingMap[tok.surface]) continue;
+        if (!contextBySurface.has(tok.surface)) {
+          contextBySurface.set(tok.surface, cue.text);
         }
-        if (pending.size >= 12) break;
+
+        if (isJitendexReady && !dictReadingAttemptedRef.current.has(tok.surface)) {
+          if (!pending.has(tok.surface)) {
+            let combinedTail = '';
+            for (let k = j + 1; k < Math.min(toks.length, j + 4); k += 1) {
+              const nt = toks[k];
+              if (!PURE_HIRA_RE.test(nt.surface)) break;
+              if (k === j + 1 && SINGLE_PARTICLE_RE.test(nt.surface)) break;
+              combinedTail += nt.surface;
+              if (combinedTail.length >= 6) break;
+            }
+            pending.set(tok.surface, combinedTail);
+          }
+          if (pending.size >= 12) break;
+        } else if (
+          (!isJitendexReady || dictReadingAttemptedRef.current.has(tok.surface)) &&
+          !aiFuriganaAttemptedRef.current.has(tok.surface)
+        ) {
+          aiFuriganaAttemptedRef.current.add(tok.surface);
+          immediateMissingAi.push({ surface: tok.surface, sentence: cue.text });
+        }
       }
       if (pending.size >= 12) break;
     }
-    if (pending.size === 0) return;
+
+    if (pending.size === 0) {
+      if (immediateMissingAi.length > 0) {
+        void resolveMissingFuriganaWithAi(immediateMissingAi);
+      }
+      return;
+    }
     for (const s of pending.keys()) dictReadingAttemptedRef.current.add(s);
 
     void (async () => {
       const found: Record<string, string> = {};
+      const unresolvedForAi: Array<{ surface: string; sentence: string }> = [
+        ...immediateMissingAi,
+      ];
       const entries = Array.from(pending.entries());
       for (let idx = 0; idx < entries.length; idx += 1) {
         if (activeVideoIdRef.current !== targetVideoId) return;
         const [surface, nextHira] = entries[idx];
         try {
           let resolved: string | null = null;
-          // 1) Bare-kanji stem + trailing okurigana (e.g. 帰って -> 帰る).
           if (nextHira && !/[\u3040-\u309F\u30A0-\u30FF]/.test(surface)) {
             const combined = surface + nextHira;
             const stemRes = await lookupWordInDictionaries(combined, {
@@ -3588,7 +3914,6 @@ export const WatchLearnSection: React.FC = () => {
             }
           }
 
-          // 2) Exact or deinflected lookup on surface itself.
           if (!resolved) {
             const res = await lookupWordInDictionaries(surface, {
               maxResults: 3,
@@ -3621,7 +3946,6 @@ export const WatchLearnSection: React.FC = () => {
             }
           }
 
-          // 3) Honorific prefix fallback (e.g. ご視聴 -> ご + 視聴, お仕事 -> お + 仕事).
           if (
             !resolved &&
             (surface.startsWith('ご') || surface.startsWith('お')) &&
@@ -3644,23 +3968,39 @@ export const WatchLearnSection: React.FC = () => {
               }
             }
           }
-          if (resolved) found[surface] = resolved;
+          if (resolved) {
+            found[surface] = resolved;
+          } else if (!aiFuriganaAttemptedRef.current.has(surface)) {
+            aiFuriganaAttemptedRef.current.add(surface);
+            unresolvedForAi.push({
+              surface,
+              sentence: contextBySurface.get(surface) || '',
+            });
+          }
         } catch {
           // ignore single-word lookup failure
         }
-        // Yield briefly between words so video clock ticks always run on time.
         if (idx < entries.length - 1) {
           await new Promise((r) => window.setTimeout(r, 16));
         }
       }
-      if (
-        activeVideoIdRef.current === targetVideoId &&
-        Object.keys(found).length > 0
-      ) {
+      if (activeVideoIdRef.current !== targetVideoId) return;
+      if (Object.keys(found).length > 0) {
         setDictReadingMap((prev) => ({ ...prev, ...found }));
       }
+      if (unresolvedForAi.length > 0) {
+        void resolveMissingFuriganaWithAi(unresolvedForAi);
+      }
     })();
-  }, [cueStructureKey, activeCueIndex, tokenizedCues, prefs.showFurigana, isJitendexReady]);
+  }, [
+    cueStructureKey,
+    activeCueIndex,
+    tokenizedCues,
+    prefs.showFurigana,
+    isJitendexReady,
+    dictReadingMap,
+    resolveMissingFuriganaWithAi,
+  ]);
 
   const handleLoadYouTube = useCallback(
     async (raw?: string, overrideLang?: string) => {
@@ -3776,6 +4116,7 @@ export const WatchLearnSection: React.FC = () => {
           cues: hydratedCues,
           updatedAt: Date.now(),
         };
+        aiFuriganaAttemptedRef.current.clear();
         setActiveVideo(saved);
         setTracks(res.availableTracks);
         setHistory(upsertWatchHistoryItem(saved));
@@ -4940,6 +5281,7 @@ export const WatchLearnSection: React.FC = () => {
         setLocalVideoUrl(null);
       }
       const initSec = 0;
+      aiFuriganaAttemptedRef.current.clear();
       setActiveVideo(video);
       setBrowseMode(false);
       setScrollResetNonce((n) => n + 1);
@@ -7603,120 +7945,327 @@ export const WatchLearnSection: React.FC = () => {
               </div>
             )}
 
-            {/* Floating Jelaskan AI card inside Fullscreen so it stays visible */}
-            {isAnyFullscreen && aiExplainOpenCueId && (
+            {/* Floating Penjelasan panel inside Fullscreen (draggable, resizable font, mobile-ready) */}
+            {isAnyFullscreen && aiExplainOpenCueId && (() => {
+              const effPos: AiPanelPositionMode = aiPanelPrefs.position;
+              const isCompactSheet =
+                effPos === 'bottom' || (isMobileViewport && !isRotatedLandscapeActive && effPos !== 'custom');
+              const posStyle: React.CSSProperties =
+                effPos === 'custom'
+                  ? {
+                      left: `${aiPanelPrefs.xPct}%`,
+                      top: `${aiPanelPrefs.yPct}%`,
+                      width: isMobileViewport && !isRotatedLandscapeActive
+                        ? 'min(320px, calc(100% - 20px))'
+                        : 'min(344px, calc(100% - 24px))',
+                      maxHeight: isRotatedLandscapeActive
+                        ? 'calc(100% - 76px)'
+                        : 'calc(100% - 92px)',
+                    }
+                  : effPos === 'bottom'
+                    ? {
+                        bottom: isRotatedLandscapeActive
+                          ? 62
+                          : 'calc(62px + env(safe-area-inset-bottom, 0px))',
+                        left: '50%',
+                        transform: 'translateX(-50%)',
+                        width: isRotatedLandscapeActive
+                          ? 'min(540px, calc(100% - 48px))'
+                          : isMobileViewport
+                            ? 'calc(100% - 20px)'
+                            : 'min(560px, calc(100% - 28px))',
+                        maxHeight: isRotatedLandscapeActive ? '46%' : '44%',
+                      }
+                    : isMobileViewport && !isRotatedLandscapeActive
+                      ? {
+                          top: 'calc(12px + env(safe-area-inset-top, 0px))',
+                          left: '50%',
+                          transform: 'translateX(-50%)',
+                          width: 'calc(100% - 20px)',
+                          maxHeight: '50%',
+                        }
+                      : effPos === 'left'
+                        ? {
+                            top: isRotatedLandscapeActive ? 12 : 14,
+                            left: isRotatedLandscapeActive
+                              ? 'calc(max(env(safe-area-inset-top, 0px), 16px) + 4px)'
+                              : 14,
+                            width: 340,
+                            maxWidth: '46%',
+                            maxHeight: 'calc(100% - 86px)',
+                          }
+                        : {
+                            top: isRotatedLandscapeActive ? 12 : 14,
+                            right: isRotatedLandscapeActive
+                              ? 'calc(max(env(safe-area-inset-bottom, 0px), 16px) + 4px)'
+                              : 14,
+                            width: 340,
+                            maxWidth: '46%',
+                            maxHeight: 'calc(100% - 86px)',
+                          };
+
+              const handleDragStart = (e: React.PointerEvent<HTMLDivElement>) => {
+                if ((e.target as HTMLElement)?.closest('button')) return;
+                const panelEl = aiPanelRef.current;
+                const stageEl = playerStageRef.current;
+                if (!panelEl || !stageEl) return;
+                e.stopPropagation();
+                e.preventDefault();
+                try {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                } catch {
+                  // ignore capture errors
+                }
+                const pr = panelEl.getBoundingClientRect();
+                const sr = stageEl.getBoundingClientRect();
+                const stageW = isRotatedLandscapeActive ? sr.height : sr.width;
+                const stageH = isRotatedLandscapeActive ? sr.width : sr.height;
+                const startLeft = isRotatedLandscapeActive
+                  ? pr.top - sr.top
+                  : pr.left - sr.left;
+                const startTop = isRotatedLandscapeActive
+                  ? sr.right - pr.right
+                  : pr.top - sr.top;
+                const panelW = isRotatedLandscapeActive ? pr.height : pr.width;
+                const panelH = isRotatedLandscapeActive ? pr.width : pr.height;
+                aiPanelDragRef.current = {
+                  startClientX: e.clientX,
+                  startClientY: e.clientY,
+                  startLeft,
+                  startTop,
+                  stageW: Math.max(200, stageW),
+                  stageH: Math.max(200, stageH),
+                  panelW,
+                  panelH,
+                };
+              };
+
+              const handleDragMove = (e: React.PointerEvent<HTMLDivElement>) => {
+                const drag = aiPanelDragRef.current;
+                if (!drag) return;
+                e.stopPropagation();
+                const rawDx = e.clientX - drag.startClientX;
+                const rawDy = e.clientY - drag.startClientY;
+                const dx = isRotatedLandscapeActive ? rawDy : rawDx;
+                const dy = isRotatedLandscapeActive ? -rawDx : rawDy;
+                const maxLeft = Math.max(8, drag.stageW - drag.panelW - 8);
+                const maxTop = Math.max(8, drag.stageH - drag.panelH - 64);
+                const nextLeft = Math.max(8, Math.min(maxLeft, drag.startLeft + dx));
+                const nextTop = Math.max(8, Math.min(maxTop, drag.startTop + dy));
+                updateAiPanelPrefs({
+                  position: 'custom',
+                  xPct: Math.round((nextLeft / drag.stageW) * 1000) / 10,
+                  yPct: Math.round((nextTop / drag.stageH) * 1000) / 10,
+                });
+              };
+
+              const handleDragEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+                if (!aiPanelDragRef.current) return;
+                e.stopPropagation();
+                aiPanelDragRef.current = null;
+                try {
+                  e.currentTarget.releasePointerCapture(e.pointerId);
+                } catch {
+                  // ignore
+                }
+              };
+
+              return (
               <div
+                ref={aiPanelRef}
+                onPointerDown={(e) => e.stopPropagation()}
+                onTouchStart={(e) => e.stopPropagation()}
                 onClick={(e) => e.stopPropagation()}
                 style={{
-                  backgroundColor: 'var(--bg-surface, #1e1f20)',
-                  borderColor: 'var(--border-subtle, #333537)',
-                  color: 'var(--text-primary, #e3e3e3)',
+                  ...posStyle,
+                  backgroundColor: 'var(--bg-surface, #1a1c1f)',
+                  borderColor: 'var(--border-subtle, rgba(255,255,255,0.1))',
+                  color: 'var(--text-primary, #f1f3f5)',
                 }}
-                className="absolute top-4 right-4 z-40 w-[340px] max-w-[calc(100vw-32px)] max-h-[55vh] overflow-y-auto rounded-xl border p-3.5 shadow-2xl space-y-2 text-xs"
+                className={`absolute z-40 flex flex-col overflow-hidden rounded-xl border shadow-2xl ${
+                  isCompactSheet ? 'backdrop-blur-md' : 'backdrop-blur-md'
+                }`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold">Penjelasan AI Philia</span>
-                  <button
-                    type="button"
-                    onClick={() => setAiExplainOpenCueId(null)}
-                    aria-label="Tutup penjelasan AI"
-                    className="p-1 rounded-lg hover:bg-white/10 cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-                {aiExplainQuote && (
-                  <p
-                    className="px-2 py-1 rounded text-[11.5px]"
-                    style={{
-                      backgroundColor: 'var(--bg-elevated, #282a2c)',
-                      color: 'var(--text-primary, #e3e3e3)',
-                    }}
-                  >
-                    &ldquo;{aiExplainQuote}&rdquo;
-                  </p>
-                )}
-                {aiExplainBusy && !aiExplainMap[aiExplainOpenCueId] ? (
-                  <div className="flex items-center gap-2 opacity-75">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    Menganalisis...
+                {/* Draggable calm header */}
+                <div
+                  onPointerDown={handleDragStart}
+                  onPointerMove={handleDragMove}
+                  onPointerUp={handleDragEnd}
+                  onPointerCancel={handleDragEnd}
+                  style={{
+                    borderColor: 'var(--border-subtle, rgba(255,255,255,0.08))',
+                    backgroundColor: 'rgba(255,255,255,0.02)',
+                  }}
+                  className="shrink-0 flex items-center justify-between gap-2 px-3 py-2 border-b cursor-grab active:cursor-grabbing touch-none select-none"
+                >
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <GripVertical
+                      className="w-3.5 h-3.5 shrink-0"
+                      style={{ color: 'var(--text-muted, #8e918f)' }}
+                    />
+                    <span className="text-[12px] font-semibold truncate">Penjelasan</span>
                   </div>
-                ) : aiExplainError && !aiExplainMap[aiExplainOpenCueId] ? (
-                  <div
-                    className="rounded-lg border p-2.5 space-y-2 text-[11.5px]"
-                    style={{
-                      borderColor: 'rgba(248, 113, 113, 0.35)',
-                      backgroundColor: 'rgba(248, 113, 113, 0.08)',
-                      color: '#fca5a5',
-                    }}
-                  >
-                    <p>{aiExplainError}</p>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateAiPanelPrefs({ fontSizePx: aiPanelPrefs.fontSizePx - 1 })
+                      }
+                      aria-label="Perkecil teks penjelasan"
+                      title="Perkecil teks"
+                      className="w-6 h-6 rounded-md text-[10.5px] font-medium hover:bg-white/10 cursor-pointer flex items-center justify-center"
+                      style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                    >
+                      A−
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateAiPanelPrefs({ fontSizePx: aiPanelPrefs.fontSizePx + 1 })
+                      }
+                      aria-label="Perbesar teks penjelasan"
+                      title="Perbesar teks"
+                      className="w-6 h-6 rounded-md text-[10.5px] font-medium hover:bg-white/10 cursor-pointer flex items-center justify-center"
+                      style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                    >
+                      A+
+                    </button>
                     <button
                       type="button"
                       onClick={() => {
-                        const tgt = aiExplainTarget;
-                        if (tgt) {
-                          void handleExplainText(tgt.text, tgt.cacheKey, tgt.useCueContext);
-                        }
+                        const order: AiPanelPositionMode[] = ['right', 'left', 'bottom'];
+                        const idx = order.indexOf(
+                          aiPanelPrefs.position === 'custom' ? 'right' : aiPanelPrefs.position
+                        );
+                        updateAiPanelPrefs({ position: order[(idx + 1) % order.length] });
                       }}
-                      className="px-2.5 py-1 rounded-md text-[11px] font-medium cursor-pointer"
-                      style={{
-                        backgroundColor: 'var(--bg-elevated, #282a2c)',
-                        color: 'var(--text-primary, #e3e3e3)',
-                      }}
+                      title="Pindah posisi panel (Kanan / Kiri / Bawah)"
+                      className="px-1.5 h-6 rounded-md text-[10.5px] font-medium hover:bg-white/10 cursor-pointer"
+                      style={{ color: 'var(--text-secondary, #c4c7c5)' }}
                     >
-                      Coba lagi
+                      {aiPanelPrefs.position === 'left'
+                        ? 'Kiri'
+                        : aiPanelPrefs.position === 'bottom'
+                          ? 'Bawah'
+                          : aiPanelPrefs.position === 'custom'
+                            ? 'Bebas'
+                            : 'Kanan'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAiExplainOpenCueId(null)}
+                      aria-label="Tutup penjelasan"
+                      className="w-6 h-6 rounded-md hover:bg-white/10 cursor-pointer flex items-center justify-center"
+                      style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                    >
+                      <X className="w-3.5 h-3.5" />
                     </button>
                   </div>
-                ) : (
-                  <div
-                    className="space-y-0.5 leading-relaxed"
-                    style={{ color: 'var(--text-secondary, #c4c7c5)' }}
-                  >
-                    {renderFormattedAiText(aiExplainMap[aiExplainOpenCueId] || '')}
-                  </div>
-                )}
+                </div>
 
-                {(aiChatMap[aiExplainOpenCueId] || []).map((msg, idx) => (
-                  <div
-                    key={idx}
-                    className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
-                  >
-                    <div
-                      className="max-w-[90%] rounded-xl px-2.5 py-1.5 whitespace-pre-wrap leading-relaxed text-[11.5px]"
-                      style={
-                        msg.role === 'user'
-                          ? {
-                              backgroundColor: 'var(--accent-soft, rgba(168, 199, 250, 0.16))',
-                              color: 'var(--text-primary, #e3e3e3)',
-                            }
-                          : {
-                              backgroundColor: 'var(--bg-elevated, #282a2c)',
-                              color: 'var(--text-secondary, #c4c7c5)',
-                            }
-                      }
+                {/* Scrollable content */}
+                <div
+                  className="flex-1 min-h-0 overflow-y-auto scrollbar-thin p-3.5 space-y-2.5 leading-relaxed"
+                  style={{ fontSize: `${aiPanelPrefs.fontSizePx}px` }}
+                >
+                  {aiExplainQuote && (
+                    <p
+                      className="px-2.5 py-1.5 rounded-md border-l-2 leading-snug"
+                      style={{
+                        backgroundColor: 'rgba(255,255,255,0.04)',
+                        borderColor: 'var(--border-subtle, rgba(255,255,255,0.22))',
+                        color: 'var(--text-primary, #f1f3f5)',
+                      }}
                     >
-                      {msg.content ? (
-                        msg.role === 'assistant'
-                          ? renderFormattedAiText(msg.content)
-                          : msg.content
-                      ) : (
-                        <span className="inline-flex items-center gap-1 opacity-75">
-                          <Loader2 className="w-3 h-3 animate-spin" />
-                          Menjawab...
-                        </span>
-                      )}
+                      {aiExplainQuote}
+                    </p>
+                  )}
+                  {aiExplainBusy && !aiExplainMap[aiExplainOpenCueId] ? (
+                    <div
+                      className="flex items-center gap-2 py-2"
+                      style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                    >
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Menganalisis...</span>
                     </div>
-                  </div>
-                ))}
+                  ) : aiExplainError && !aiExplainMap[aiExplainOpenCueId] ? (
+                    <div
+                      className="rounded-lg border p-2.5 space-y-2"
+                      style={{
+                        borderColor: 'rgba(248, 113, 113, 0.3)',
+                        backgroundColor: 'rgba(248, 113, 113, 0.08)',
+                        color: '#fca5a5',
+                      }}
+                    >
+                      <p>{aiExplainError}</p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const tgt = aiExplainTarget;
+                          if (tgt) {
+                            void handleExplainText(tgt.text, tgt.cacheKey, tgt.useCueContext);
+                          }
+                        }}
+                        className="px-2.5 py-1 rounded-md text-[11px] font-medium cursor-pointer"
+                        style={{
+                          backgroundColor: 'var(--bg-elevated, #282a2c)',
+                          color: 'var(--text-primary, #f1f3f5)',
+                        }}
+                      >
+                        Coba lagi
+                      </button>
+                    </div>
+                  ) : (
+                    <div
+                      className="space-y-1 leading-relaxed"
+                      style={{ color: 'var(--text-secondary, #d0d4da)' }}
+                    >
+                      {renderFormattedAiText(aiExplainMap[aiExplainOpenCueId] || '')}
+                    </div>
+                  )}
 
+                  {(aiChatMap[aiExplainOpenCueId] || []).map((msg, idx) => (
+                    <div
+                      key={idx}
+                      className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                    >
+                      <div
+                        className="max-w-[90%] rounded-lg px-2.5 py-1.5 whitespace-pre-wrap leading-relaxed"
+                        style={
+                          msg.role === 'user'
+                            ? {
+                                backgroundColor: 'rgba(255,255,255,0.1)',
+                                color: 'var(--text-primary, #f1f3f5)',
+                              }
+                            : {
+                                backgroundColor: 'rgba(255,255,255,0.04)',
+                                color: 'var(--text-secondary, #d0d4da)',
+                              }
+                        }
+                      >
+                        {msg.content ? (
+                          msg.role === 'assistant'
+                            ? renderFormattedAiText(msg.content)
+                            : msg.content
+                        ) : (
+                          <span className="inline-flex items-center gap-1 opacity-75">
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                            Menjawab...
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Hairline follow-up input */}
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
                     void handleSendAiFollowUp();
                   }}
-                  className="pt-2 border-t flex items-center gap-1.5"
-                  style={{ borderColor: 'var(--border-subtle, #333537)' }}
+                  className="shrink-0 p-2 border-t flex items-center gap-1.5"
+                  style={{ borderColor: 'var(--border-subtle, rgba(255,255,255,0.08))' }}
                 >
                   <input
                     type="text"
@@ -7724,21 +8273,21 @@ export const WatchLearnSection: React.FC = () => {
                     onChange={(e) => setAiChatInput(e.target.value)}
                     disabled={aiChatBusy || aiExplainBusy}
                     placeholder="Tanya lanjutan..."
-                    className="flex-1 min-w-0 rounded-lg border px-2.5 py-1.5 text-[11.5px] focus:outline-none"
+                    className="flex-1 min-w-0 rounded-md border px-2.5 py-1.5 text-[11.5px] focus:outline-none"
                     style={{
-                      backgroundColor: 'var(--bg-page, #131314)',
-                      borderColor: 'var(--border-subtle, #333537)',
-                      color: 'var(--text-primary, #e3e3e3)',
+                      backgroundColor: 'var(--bg-page, #111214)',
+                      borderColor: 'var(--border-subtle, rgba(255,255,255,0.1))',
+                      color: 'var(--text-primary, #f1f3f5)',
                     }}
                   />
                   <button
                     type="submit"
                     disabled={!aiChatInput.trim() || aiChatBusy || aiExplainBusy}
                     style={{
-                      backgroundColor: 'var(--accent, #a8c7fa)',
-                      color: 'var(--accent-on, #062e6f)',
+                      backgroundColor: 'var(--bg-elevated, #2a2d32)',
+                      color: 'var(--text-primary, #f1f3f5)',
                     }}
-                    className="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer disabled:opacity-40"
+                    className="shrink-0 w-7 h-7 rounded-md flex items-center justify-center cursor-pointer hover:bg-white/15 disabled:opacity-40 transition"
                     title="Kirim pertanyaan"
                   >
                     {aiChatBusy ? (
@@ -7749,7 +8298,8 @@ export const WatchLearnSection: React.FC = () => {
                   </button>
                 </form>
               </div>
-            )}
+              );
+            })()}
 
             {/* Mini unobtrusive tap pill to reveal hidden HUD */}
             {isAnyFullscreen && !fsControlsVisible && !activeLookup && !maskEditing && (
@@ -8007,6 +8557,28 @@ export const WatchLearnSection: React.FC = () => {
                     style={{ backgroundColor: 'var(--border-subtle, #333537)' }}
                     className="h-4 w-px mx-0.5 shrink-0"
                   />
+                  {activeCue && (
+                    <button
+                      type="button"
+                      disabled={aiExplainBusy}
+                      onClick={() => void handleExplainActiveCue()}
+                      title="Jelaskan kalimat aktif"
+                      style={
+                        aiExplainOpenCueId
+                          ? {
+                              backgroundColor: 'rgba(255,255,255,0.13)',
+                              color: 'var(--text-primary, #f1f3f5)',
+                            }
+                          : undefined
+                      }
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium cursor-pointer shrink-0 hover:bg-white/10 transition disabled:opacity-60 touch-manipulation"
+                    >
+                      {aiExplainBusy ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                      ) : null}
+                      <span>Jelaskan</span>
+                    </button>
+                  )}
                   {activeVideo && !activeVideo.videoId.startsWith('local-') && (() => {
                     const hasAiWordSync = cueWordRangesMap.size > 0;
                     return (
@@ -8016,25 +8588,28 @@ export const WatchLearnSection: React.FC = () => {
                         onClick={() => void handleAiTranscribe()}
                         title={
                           hasAiWordSync
-                            ? 'Sinkron AI aktif — klik untuk sinkron ulang'
-                            : 'Sinkronkan subtitle & kata dengan AI'
+                            ? 'Sinkron aktif — klik untuk sinkron ulang'
+                            : 'Sinkronkan timestamp subtitle'
                         }
-                        style={{
-                          backgroundColor:
-                            hasAiWordSync || aiTranscribing
-                              ? 'var(--accent-soft, rgba(168, 199, 250, 0.18))'
-                              : 'var(--accent-soft, rgba(168, 199, 250, 0.14))',
-                          color: 'var(--accent, #a8c7fa)',
-                          borderColor: 'var(--accent, #a8c7fa)',
-                        }}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-xs font-medium cursor-pointer shrink-0 hover:opacity-90 transition disabled:opacity-60 touch-manipulation"
+                        style={
+                          aiTranscribing
+                            ? {
+                                backgroundColor: 'rgba(255,255,255,0.1)',
+                                color: 'var(--text-primary, #f1f3f5)',
+                              }
+                            : undefined
+                        }
+                        className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs font-medium cursor-pointer shrink-0 hover:bg-white/10 transition disabled:opacity-60 touch-manipulation"
                       >
                         {aiTranscribing ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                        ) : (
-                          <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                        )}
-                        <span>{aiTranscribing ? 'Sync...' : 'Sync AI'}</span>
+                        ) : hasAiWordSync ? (
+                          <span
+                            className="w-1.5 h-1.5 rounded-full shrink-0"
+                            style={{ backgroundColor: 'var(--accent, #a8c7fa)' }}
+                          />
+                        ) : null}
+                        <span>{aiTranscribing ? 'Sync...' : 'Sync'}</span>
                       </button>
                     );
                   })()}
@@ -8341,20 +8916,41 @@ export const WatchLearnSection: React.FC = () => {
                   <div className="db-panel space-y-2 text-xs">
                     <div className="flex items-center justify-between gap-2">
                       <span
-                        className="inline-flex items-center gap-1.5 font-semibold text-xs"
+                        className="font-semibold text-xs"
                         style={{ color: 'var(--db-ink)' }}
                       >
-                        <Sparkles className="w-3.5 h-3.5" strokeWidth={1.5} style={{ color: 'var(--db-ink-muted)' }} />
-                        Penjelasan AI Philia
+                        Penjelasan
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => setAiExplainOpenCueId(null)}
-                        className="db-icon-btn w-6 h-6"
-                        aria-label="Tutup penjelasan AI"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateAiPanelPrefs({ fontSizePx: aiPanelPrefs.fontSizePx - 1 })
+                          }
+                          className="db-icon-btn w-6 h-6 text-[10.5px]"
+                          aria-label="Perkecil teks penjelasan"
+                        >
+                          A−
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateAiPanelPrefs({ fontSizePx: aiPanelPrefs.fontSizePx + 1 })
+                          }
+                          className="db-icon-btn w-6 h-6 text-[10.5px]"
+                          aria-label="Perbesar teks penjelasan"
+                        >
+                          A+
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAiExplainOpenCueId(null)}
+                          className="db-icon-btn w-6 h-6"
+                          aria-label="Tutup penjelasan"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
                     {aiExplainQuote && (
                       <p
@@ -9143,35 +9739,79 @@ export const WatchLearnSection: React.FC = () => {
                   />
                 </div>
 
-                {/* AI Word-Sync trigger (uses secure Home Server worker — no API key needed in browser) */}
-                {activeVideo && !activeVideo.videoId.startsWith('local-') && (
-                  <div
-                    className="pt-2.5 space-y-1.5"
-                    style={{ borderTop: '1px solid var(--db-border)' }}
-                  >
-                    <button
-                      type="button"
-                      disabled={aiTranscribing}
-                      onClick={() => void handleAiTranscribe()}
-                      className="db-btn-secondary w-full"
-                    >
-                      {aiTranscribing ? (
-                        <>
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          Menyinkronkan kata via AI...
-                        </>
-                      ) : (
-                        <>
-                          <Sparkles className="w-3.5 h-3.5" strokeWidth={1.5} />
-                          Sinkronkan kata video ini (AI)
-                        </>
-                      )}
-                    </button>
-                    <p className="db-faint leading-snug">
-                      Diproses lewat server Philia tanpa API key di browser. Hasil tersimpan di cache cloud.
-                    </p>
+                {/* Font subtitle + AI Word-Sync + AI Furigana */}
+                <div
+                  className="pt-2.5 space-y-2.5"
+                  style={{ borderTop: '1px solid var(--db-border)' }}
+                >
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                      Font subtitle
+                    </span>
+                    <div className="grid grid-cols-4 gap-1">
+                      {SUBTITLE_FONT_OPTIONS.map((opt) => {
+                        const active = prefs.subtitleFont === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => updatePrefs({ subtitleFont: opt.id })}
+                            style={{
+                              fontFamily: opt.family,
+                              backgroundColor: active
+                                ? 'var(--accent-soft, rgba(168, 199, 250, 0.14))'
+                                : 'transparent',
+                              color: active
+                                ? 'var(--accent, #a8c7fa)'
+                                : 'var(--text-primary, #e3e3e3)',
+                              borderColor: active
+                                ? 'var(--accent, #a8c7fa)'
+                                : 'var(--border-subtle, #333537)',
+                            }}
+                            className="h-7 rounded-lg border text-[11px] font-medium cursor-pointer"
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                )}
+
+                  {activeVideo && !activeVideo.videoId.startsWith('local-') && (
+                    <div className="space-y-1.5">
+                      <button
+                        type="button"
+                        disabled={aiTranscribing}
+                        onClick={() => void handleAiTranscribe()}
+                        className="db-btn-secondary w-full"
+                      >
+                        {aiTranscribing ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            Menyinkronkan kata...
+                          </>
+                        ) : (
+                          'Sinkronkan timestamp kata (AI)'
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={aiFuriganaBusy}
+                        onClick={() => void handleFillFuriganaWithAi()}
+                        className="db-btn-secondary w-full"
+                      >
+                        {aiFuriganaBusy ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            Melengkapi furigana...
+                          </>
+                        ) : (
+                          'Lengkapi furigana kanji (AI)'
+                        )}
+                      </button>
+                    </div>
+                  )}
+                </div>
 
                 <button
                   type="button"
@@ -10118,19 +10758,35 @@ export const WatchLearnSection: React.FC = () => {
           <div className="lg:col-span-5 relative min-h-[260px] lg:min-h-[480px]">
             <aside className="card-pro rounded-2xl overflow-hidden flex flex-col h-full lg:absolute lg:inset-0">
               <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-slate-200 dark:border-[var(--border-subtle,#333537)] bg-slate-50/70 dark:bg-[var(--bg-surface,#1e1f20)]/60 shrink-0">
-                <div className="inline-flex items-center gap-2 text-xs font-extrabold text-slate-900 dark:text-white">
-                  <Sparkles
-                    className="w-4 h-4 shrink-0"
-                    style={{ color: 'var(--app-accent-primary, #38bdf8)' }}
-                  />
-                  <span>Tanya AI Philia</span>
+                <div className="text-xs font-semibold text-slate-900 dark:text-white">
+                  Penjelasan
                 </div>
                 <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateAiPanelPrefs({ fontSizePx: aiPanelPrefs.fontSizePx - 1 })
+                    }
+                    aria-label="Perkecil teks penjelasan"
+                    className="w-6 h-6 rounded-md text-[10.5px] font-medium text-slate-500 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white hover:bg-white/10 cursor-pointer flex items-center justify-center"
+                  >
+                    A−
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateAiPanelPrefs({ fontSizePx: aiPanelPrefs.fontSizePx + 1 })
+                    }
+                    aria-label="Perbesar teks penjelasan"
+                    className="w-6 h-6 rounded-md text-[10.5px] font-medium text-slate-500 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white hover:bg-white/10 cursor-pointer flex items-center justify-center"
+                  >
+                    A+
+                  </button>
                   {activeCue && aiExplainOpenCueId !== activeCue.id && (
                     <button
                       type="button"
                       onClick={() => void handleExplainActiveCue()}
-                      className="px-2 py-1 rounded-lg text-[10px] font-bold border border-slate-300 dark:border-[var(--border-subtle,#333537)] hover:border-[var(--app-accent-border)] text-slate-600 dark:text-slate-300 cursor-pointer transition"
+                      className="px-2 py-1 rounded-md text-[10.5px] font-medium border border-slate-300 dark:border-[var(--border-subtle,#333537)] text-slate-600 dark:text-slate-300 cursor-pointer transition"
                     >
                       Baris Aktif
                     </button>
@@ -10138,8 +10794,8 @@ export const WatchLearnSection: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setAiExplainOpenCueId(null)}
-                    title="Tutup panel Tanya AI"
-                    className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+                    title="Tutup panel penjelasan"
+                    className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -10147,7 +10803,8 @@ export const WatchLearnSection: React.FC = () => {
               </div>
               <div
                 ref={aiChatScrollRef}
-                className="flex-1 overflow-y-auto scrollbar-thin p-4 space-y-3 text-xs sm:text-[13px] text-slate-700 dark:text-slate-200"
+                className="flex-1 overflow-y-auto scrollbar-thin p-4 space-y-3 text-slate-700 dark:text-slate-200"
+                style={{ fontSize: `${aiPanelPrefs.fontSizePx}px` }}
               >
                 {aiExplainQuote && (
                   <p
@@ -10572,15 +11229,15 @@ export const WatchLearnSection: React.FC = () => {
               bottom: isAnyFullscreen ? 62 : 'auto',
               left: isAnyFullscreen ? '50%' : subTypoPos.left,
               transform: isAnyFullscreen ? 'translateX(-50%)' : undefined,
-              maxWidth: isAnyFullscreen ? 'calc(100% - 32px)' : undefined,
-              maxHeight: isAnyFullscreen ? 'calc(100% - 96px)' : undefined,
+              maxWidth: isAnyFullscreen ? 'calc(100% - 24px)' : undefined,
+              maxHeight: isAnyFullscreen ? 'calc(100% - 84px)' : 'min(360px, 60vh)',
               backgroundColor: 'var(--bg-surface, var(--db-surface, #1e1f20))',
               borderColor: 'var(--border-subtle, var(--db-border, #333537))',
               color: 'var(--text-primary, var(--db-ink, #e3e3e3))',
             }}
             className={`${
               isAnyFullscreen ? 'absolute z-[65]' : 'fixed z-[10050]'
-            } w-[256px] max-w-[calc(100vw-24px)] max-h-[min(320px,55vh)] overflow-y-auto scrollbar-thin rounded-xl border shadow-xl p-3 space-y-2.5 animate-scale-in`}
+            } w-[268px] max-w-[calc(100vw-24px)] overflow-y-auto scrollbar-thin rounded-xl border shadow-xl p-3 space-y-2.5 animate-scale-in`}
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-[12.5px] font-semibold">Tipografi</span>
@@ -10819,8 +11476,10 @@ export const WatchLearnSection: React.FC = () => {
                 type="button"
                 onClick={() => {
                   updatePrefs({
+                    subtitleFont: DEFAULT_WATCH_PREFS.subtitleFont,
                     subtitleFontSize: DEFAULT_WATCH_PREFS.subtitleFontSize,
                     subtitleSingleLine: DEFAULT_WATCH_PREFS.subtitleSingleLine,
+                    subtitleLetterSpacing: DEFAULT_WATCH_PREFS.subtitleLetterSpacing,
                     subtitleBottomOffsetPx: DEFAULT_WATCH_PREFS.subtitleBottomOffsetPx,
                     subtitleNormalBottomOffsetPx:
                       DEFAULT_WATCH_PREFS.subtitleNormalBottomOffsetPx,
@@ -10835,6 +11494,8 @@ export const WatchLearnSection: React.FC = () => {
                     subtitleMaskBlur: DEFAULT_WATCH_PREFS.subtitleMaskBlur,
                     subtitleMaskRect: DEFAULT_WATCH_MASK_RECT,
                   });
+                  setAiPanelPrefs(DEFAULT_WATCH_AI_PANEL_PREFS);
+                  saveWatchAiPanelPrefs(DEFAULT_WATCH_AI_PANEL_PREFS);
                   setPlaybackRate(1);
                   updateSubOffset(0);
                   updateWordOffset(0);
@@ -10856,7 +11517,7 @@ export const WatchLearnSection: React.FC = () => {
               {(
                 [
                   { id: 'umum', label: 'Umum' },
-                  { id: 'warna', label: 'Warna' },
+                  { id: 'gaya', label: 'Gaya' },
                   { id: 'kamus', label: 'Kamus' },
                   { id: 'masker', label: 'Masker' },
                 ] as const
@@ -10889,39 +11550,45 @@ export const WatchLearnSection: React.FC = () => {
                 {activeVideo && !activeVideo.videoId.startsWith('local-') && (() => {
                   const hasAiWordSync = cueWordRangesMap.size > 0;
                   return (
-                    <button
-                      type="button"
-                      disabled={aiTranscribing}
-                      onClick={() => void handleAiTranscribe()}
-                      style={{
-                        backgroundColor: 'var(--accent-soft, rgba(168, 199, 250, 0.14))',
-                        color: 'var(--accent, #a8c7fa)',
-                        borderColor: 'var(--accent, #a8c7fa)',
-                      }}
-                      className="w-full py-1.5 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-90 transition disabled:opacity-60"
-                    >
-                      {aiTranscribing ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                      ) : (
-                        <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                      )}
-                      <span>
-                        {aiTranscribing
-                          ? 'Menyinkronkan AI...'
-                          : 'Sinkron AI Subtitle'}
-                      </span>
-                      {hasAiWordSync && !aiTranscribing && (
-                        <span
-                          style={{
-                            backgroundColor: 'var(--accent, #a8c7fa)',
-                            color: 'var(--accent-on, #062e6f)',
-                          }}
-                          className="ml-1 px-1.5 py-0.5 rounded text-[10px] font-semibold leading-none"
-                        >
-                          Aktif
-                        </span>
-                      )}
-                    </button>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        disabled={aiTranscribing}
+                        onClick={() => void handleAiTranscribe()}
+                        style={{
+                          backgroundColor: 'var(--bg-elevated, #282a2c)',
+                          color: 'var(--text-primary, #f1f3f5)',
+                          borderColor: 'var(--border-subtle, rgba(255,255,255,0.1))',
+                        }}
+                        className="py-1.5 px-2 rounded-lg border text-[11px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-90 transition disabled:opacity-60"
+                      >
+                        {aiTranscribing ? (
+                          <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                        ) : hasAiWordSync ? (
+                          <span
+                            className="w-1.5 h-1.5 rounded-full shrink-0"
+                            style={{ backgroundColor: 'var(--accent, #a8c7fa)' }}
+                          />
+                        ) : null}
+                        <span>{aiTranscribing ? 'Sync...' : 'Sync Kata'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={aiFuriganaBusy}
+                        onClick={() => void handleFillFuriganaWithAi()}
+                        style={{
+                          backgroundColor: 'var(--bg-elevated, #282a2c)',
+                          color: 'var(--text-primary, #f1f3f5)',
+                          borderColor: 'var(--border-subtle, rgba(255,255,255,0.1))',
+                        }}
+                        className="py-1.5 px-2 rounded-lg border text-[11px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-90 transition disabled:opacity-60"
+                      >
+                        {aiFuriganaBusy ? (
+                          <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                        ) : null}
+                        <span>{aiFuriganaBusy ? 'Mengisi...' : 'Isi Furigana'}</span>
+                      </button>
+                    </div>
                   );
                 })()}
 
@@ -11146,12 +11813,146 @@ export const WatchLearnSection: React.FC = () => {
                     })}
                   </div>
                 </div>
+
+                {/* Panel Penjelasan position & text size */}
+                <div
+                  style={{ borderColor: 'var(--border-subtle, #333537)' }}
+                  className="border-t pt-2 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="font-medium" style={{ color: 'var(--text-secondary, #c4c7c5)' }}>
+                      Panel Penjelasan
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateAiPanelPrefs({ fontSizePx: aiPanelPrefs.fontSizePx - 1 })
+                        }
+                        style={{ borderColor: 'var(--border-subtle, #333537)' }}
+                        className="px-1.5 py-0.5 rounded border text-[10.5px] cursor-pointer"
+                      >
+                        A−
+                      </button>
+                      <span className="tabular-nums text-[10.5px] min-w-[30px] text-center">
+                        {aiPanelPrefs.fontSizePx}px
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateAiPanelPrefs({ fontSizePx: aiPanelPrefs.fontSizePx + 1 })
+                        }
+                        style={{ borderColor: 'var(--border-subtle, #333537)' }}
+                        className="px-1.5 py-0.5 rounded border text-[10.5px] cursor-pointer"
+                      >
+                        A+
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1">
+                    {(
+                      [
+                        { id: 'left', label: 'Kiri' },
+                        { id: 'right', label: 'Kanan' },
+                        { id: 'bottom', label: 'Bawah' },
+                        { id: 'custom', label: 'Bebas' },
+                      ] as Array<{ id: AiPanelPositionMode; label: string }>
+                    ).map((opt) => {
+                      const active = aiPanelPrefs.position === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => updateAiPanelPrefs({ position: opt.id })}
+                          style={{
+                            backgroundColor: active
+                              ? 'var(--accent-soft, rgba(168, 199, 250, 0.14))'
+                              : 'transparent',
+                            borderColor: active
+                              ? 'var(--accent, #a8c7fa)'
+                              : 'var(--border-subtle, #333537)',
+                            color: active
+                              ? 'var(--accent, #a8c7fa)'
+                              : 'var(--text-primary, #e3e3e3)',
+                          }}
+                          className="py-1 rounded-md border text-[10.5px] font-medium cursor-pointer"
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             )}
 
-            {/* Tab: Warna */}
-            {fsSettingsTab === 'warna' && (
+            {/* Tab: Gaya (Font + Ukuran + 1 Baris + Jarak Huruf + Warna) */}
+            {fsSettingsTab === 'gaya' && (
               <div className="space-y-3 pt-0.5">
+                <div className="space-y-1">
+                  <span
+                    className="block text-[11px] font-medium"
+                    style={{ color: 'var(--text-secondary, #c4c7c5)' }}
+                  >
+                    Font
+                  </span>
+                  <div className="grid grid-cols-4 gap-1">
+                    {SUBTITLE_FONT_OPTIONS.map((opt) => {
+                      const active = prefs.subtitleFont === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => updatePrefs({ subtitleFont: opt.id })}
+                          style={{
+                            fontFamily: opt.family,
+                            backgroundColor: active
+                              ? 'var(--accent-soft, rgba(168, 199, 250, 0.14))'
+                              : 'transparent',
+                            color: active
+                              ? 'var(--accent, #a8c7fa)'
+                              : 'var(--text-primary, #e3e3e3)',
+                            borderColor: active
+                              ? 'var(--accent, #a8c7fa)'
+                              : 'var(--border-subtle, #333537)',
+                          }}
+                          className="h-7 rounded-lg border text-[11px] font-medium whitespace-nowrap cursor-pointer"
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="font-medium" style={{ color: 'var(--text-secondary, #c4c7c5)' }}>
+                      Jarak huruf
+                    </span>
+                    <span className="tabular-nums font-medium">
+                      {Math.abs(prefs.subtitleLetterSpacing) < 0.005
+                        ? 'Normal'
+                        : `${prefs.subtitleLetterSpacing > 0 ? '+' : ''}${prefs.subtitleLetterSpacing.toFixed(2)}em`}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    aria-label="Jarak huruf subtitle"
+                    min={-0.02}
+                    max={0.25}
+                    step={0.01}
+                    value={prefs.subtitleLetterSpacing}
+                    onChange={(e) =>
+                      updatePrefs({
+                        subtitleLetterSpacing:
+                          Math.round(Number(e.target.value) * 100) / 100,
+                      })
+                    }
+                    style={{ accentColor: 'var(--accent, #a8c7fa)' }}
+                    className="w-full db-range cursor-pointer"
+                  />
+                </div>
                 <button
                   type="button"
                   role="switch"
